@@ -42,7 +42,8 @@ cd aodplan
 pip install -e ".[tutorials]"      # or ".[viz]" for plots only, ".[dev]" for tests
 ```
 
-Python 3.10 or later. The core needs only numpy and scipy.
+Python 3.10 or later. The core needs only numpy and scipy. Training the CNN needs
+PyTorch (`".[cnn]"`); running the pretrained one does not.
 
 ## Quick start
 
@@ -86,6 +87,7 @@ print(Benchmark.summarize(bench.run()))
 | `assignment` | optimal atom-to-site assignment, routed and batched |
 | `compression`, `psca`, `parallel_sweep` | column and row compression and sweeps |
 | `wang2023_tetris`, `zhang2025_pcfa`, `li2025_ppm` | reimplementations of published planners |
+| `cnn` | a small FPGA-style network predicts the matching, routed like `assignment` |
 
 Sources and details: [docs/planners.md](docs/planners.md).
 
@@ -98,14 +100,46 @@ Mean cost over paired random loadings, default weights (lower is better):
 | `net_fly` | **30,004** (173 ms) | **23,706** (138 ms) |
 | `li2025_ppm` | 52,577 (272 ms) | 39,424 (209 ms) |
 | `assignment` | 62,805 (309 ms) | 47,525 (245 ms) |
+| `cnn` | 68,602 (332 ms) | 59,162 (296 ms) |
 | `rect_fly_hybrid` | 94,566 (394 ms) | 59,827 (296 ms) |
 
 `net_fly` was the cheapest on every shot. The full tables, and what they do and
 don't show, are in [docs/results.md](docs/results.md).
 
+## The hardware layer
+
+**Ghost tweezers** (`aodplan.waveform`). The AOD and its RF amplifier saturate, which
+mixes the RF tones. Third-order products land back on the lattice as faint extra
+tweezers, up to N - 1 sites past each edge of an aperture N sites wide. The module
+computes the exact spectrum for a drive calibrated by its two-tone IM3 level, draws
+the 2D pattern of a move, and adds up the ghost light a plan puts on atoms that are
+not moving:
+
+```python
+from aodplan import waveform as wf
+
+report = wf.ghost_exposure(grid, moves, wf.AODDrive(im3_dbc=-30, phases="schroeder"),
+                           target=target)
+print(report.target_summary())
+```
+
+**A CNN for an FPGA** (`aodplan.cnn`). A small, fully convolutional network (3 x 3
+convolutions and ReLU only, so fixed latency on any array size) predicts which atom
+goes to which target site. A greedy decoder makes the prediction a valid matching,
+and the `assignment` planner's router turns it into moves. Inference runs in numpy,
+in floating point or with an int8 integer datapath, and the int8 weights export for
+HLS:
+
+```python
+from aodplan.cnn import CNNPlanner
+
+moves = CNNPlanner().solve(grid, target)     # pretrained weights
+```
+
 ## Tutorials
 
-Six notebooks build up from the basics to `net_fly` on a 50 x 200 array:
+Eight notebooks build up from the basics to `net_fly` on a 50 x 200 array, then add
+the hardware layer:
 
 1. [Atoms, tweezers and AODs](tutorials/01_atoms_tweezers_and_aods.ipynb)
 2. [The rules of a move](tutorials/02_the_rules_of_a_move.ipynb)
@@ -113,6 +147,8 @@ Six notebooks build up from the basics to `net_fly` on a 50 x 200 array:
 4. [Writing a planner](tutorials/04_writing_a_planner.ipynb)
 5. [Benchmarking](tutorials/05_benchmarking.ipynb)
 6. [net_fly on a large array](tutorials/06_net_fly_on_a_large_array.ipynb)
+7. [Ghost tweezers](tutorials/07_ghost_tweezers.ipynb)
+8. [A CNN for the FPGA](tutorials/08_a_cnn_for_the_fpga.ipynb)
 
 ## Layout
 
@@ -122,6 +158,8 @@ src/aodplan/
   simulator.py   runs and scores plans
   planners/      Planner interface, registry, built-in planners
   benchmark.py   tasks and the benchmark runner
+  waveform.py    RF tones, tweezer patterns and ghost tweezers
+  cnn/           the FPGA-style CNN: data, training, numpy/int8 inference, planner
   viz.py         pictures and animations
   interop/       optional export to atommovr
 tests/           unit tests, move-for-move checks against the original code,

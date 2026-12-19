@@ -19,6 +19,8 @@ The pieces
 * :mod:`aodplan.viz`: pictures and animations (needs matplotlib).
 """
 
+from . import waveform  # noqa: E402, F401  (aodplan.waveform)
+from .cnn.planner import CNNPlanner as _CNNPlanner  # noqa: E402
 from .core import (
                    DEFAULT_HARDWARE,
                    DEFAULT_WEIGHTS,
@@ -53,7 +55,9 @@ from .planners import (
 )
 from .simulator import MoveRecord, Result, Simulator, simulate
 
-__version__ = "0.2.0"
+register_planner("cnn", kind="line")(_CNNPlanner)
+
+__version__ = "0.3.0"
 
 __all__ = [
     "Grid", "Target", "Axis", "RectMove", "LineMove", "legalize", "split_to_blocks",

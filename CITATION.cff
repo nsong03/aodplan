@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: "If you use aodplan, please cite it as below."
 title: "aodplan: a test bench for planning atom rearrangement with acousto-optic deflectors"
-version: 0.2.0
-date-released: 2026-12-18
+version: 0.3.0
+date-released: 2026-12-19
 license: MIT
 authors:
   - given-names: Nathan

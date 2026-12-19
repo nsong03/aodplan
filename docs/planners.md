@@ -31,6 +31,12 @@ each paper's hardware, so cite them as "-style".
 | `zhang2025_pcfa` | PCFA-style. Y. Zhang *et al.*, *Photonics* **12**, 117 (2025). Assumes a square target; fails on the storage zone. |
 | `li2025_ppm` | PPM-style. Z. Li *et al.*, *Opt. Express* **33**, 50034 (2025). |
 
+## Learned planner
+
+| Name | Idea |
+|---|---|
+| `cnn` | A small convolutional network (`aodplan.cnn`) predicts which atom goes to which target site; a greedy decoder makes that a valid matching, and the `assignment` router turns it into moves. Trained to imitate `cnn.straight_matching`: minimum total distance, with ties broken toward straight moves. `get_planner("cnn", int8=True)` runs the integer datapath. See [hardware.md](hardware.md) and Tutorial 8. |
+
 ## Writing your own
 
 ```python

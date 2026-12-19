@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aodplan"
-version = "0.2.0"
+version = "0.3.0"
 description = "A test bench for planning atom rearrangement with acousto-optic deflectors"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -24,11 +24,15 @@ dependencies = ["numpy>=1.24", "scipy>=1.10"]
 viz = ["matplotlib>=3.7"]
 bench = ["pandas>=2.0", "matplotlib>=3.7"]
 tutorials = ["pandas>=2.0", "matplotlib>=3.7", "jupyter"]
+cnn = ["torch>=2.0"]   # only for training; the pretrained CNN runs on numpy
 dev = ["pytest>=7", "ruff>=0.4", "pandas>=2.0", "matplotlib>=3.7", "nbclient", "nbformat",
        "ipykernel"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+aodplan = ["cnn/weights/*.npz"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
