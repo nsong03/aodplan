@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aodplan"
+version = "0.2.0"
+description = "A test bench for planning atom rearrangement with acousto-optic deflectors"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Nathan" }]
+keywords = ["neutral atoms", "optical tweezers", "acousto-optic deflector",
+            "atom rearrangement", "quantum computing"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Topic :: Scientific/Engineering :: Physics",
+  "Intended Audience :: Science/Research",
+]
+dependencies = ["numpy>=1.24", "scipy>=1.10"]
+
+[project.optional-dependencies]
+viz = ["matplotlib>=3.7"]
+bench = ["pandas>=2.0", "matplotlib>=3.7"]
+tutorials = ["pandas>=2.0", "matplotlib>=3.7", "jupyter"]
+dev = ["pytest>=7", "ruff>=0.4", "pandas>=2.0", "matplotlib>=3.7", "nbclient", "nbformat",
+       "ipykernel"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: full-size regression tests (deselect with -m 'not slow')"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# planner algorithms ported from the original code keep their structure
+"src/aodplan/planners/{assignment,compression,psca,parallel_sweep,literature,_batching,net_fly}.py" = ["E501", "B007", "B905", "E702", "E741"]
+# tutorial notebooks favour short, readable teaching code over strict lint rules
+"tutorials/*.ipynb" = ["B905", "E402", "E501", "I001"]
