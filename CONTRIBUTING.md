@@ -6,7 +6,7 @@
 pip install -e ".[dev]"
 pytest -m "not slow"        # fast tests, a few seconds
 pytest -m slow              # full-size regression and the tutorials, a few minutes
-ruff check src tests benchmarks
+ruff check src tests benchmarks scripts
 ```
 
 ## Adding a planner

@@ -36,6 +36,7 @@ each paper's hardware, so cite them as "-style".
 | Name | Idea |
 |---|---|
 | `cnn` | A small convolutional network (`aodplan.cnn`) predicts which atom goes to which target site; a greedy decoder makes that a valid matching, and the `assignment` router turns it into moves. Trained to imitate `cnn.straight_matching`: minimum total distance, with ties broken toward straight moves. `get_planner("cnn", int8=True)` runs the integer datapath. See [hardware.md](hardware.md) and Tutorial 8. |
+| `cnn_policy` | A move-by-move policy: the same network with a 5-channel head proposes the next move's source corner, size and shift; the top 16 proposals are trimmed, those that would lose an atom are dropped, the rest are scored like `net_fly` (gain per cost) and the best is executed, with a one-atom fallback. One forward pass per move. Pretrained on 15,801 `net_fly` moves from 1,600 random arrays (10 to 18 sites). See Tutorial 14. |
 
 ## Writing your own
 

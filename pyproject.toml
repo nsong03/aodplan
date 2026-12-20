@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aodplan"
-version = "0.3.0"
-description = "A test bench for planning atom rearrangement with acousto-optic deflectors"
+version = "2.0.0"
+description = "A test bench for atom-rearrangement algorithms with crossed AODs, graded by simulated physics"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

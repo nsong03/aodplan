@@ -1,8 +1,11 @@
 # Tutorials
 
-Notebooks 1 to 6 build up from the basics to a full planner on a 50 x 200 array.
-Notebooks 7 and 8 add the hardware: ghost tweezers from the RF drive, and a CNN
-for an FPGA. Each one runs in about a minute on a laptop.
+Notebooks 1 to 6 build up from the basics to a full planner on a 50 x 200 array,
+under the fast model. Notebooks 7 and 8 add ghost tweezers and a matching CNN.
+Notebooks 9 to 14 build the physics referee piece by piece, covering the pitfalls
+of crossed AODs along the way, and end with a CNN policy trained on `net_fly`.
+Most run in under a minute; 13 and 14 take a few minutes the first time, while
+they compute transport kernels (cached in `tutorials/kernels/` afterwards).
 
 | # | Notebook | You will learn |
 |---|---|---|
@@ -14,6 +17,12 @@ for an FPGA. Each one runs in about a minute on a laptop.
 | 6 | [net_fly on a large array](06_net_fly_on_a_large_array.ipynb) | how net_fly chooses moves; the full storage zone; a large centred target; where it could improve |
 | 7 | [Ghost tweezers](07_ghost_tweezers.ipynb) | how RF tones become tweezers; why tone mixing makes ghosts; why tone phases matter; how much ghost light a plan puts on atoms |
 | 8 | [A CNN for the FPGA](08_a_cnn_for_the_fpga.ipynb) | what makes a network FPGA-friendly; learning the matching from a teacher; decoding and routing; int8; the speed budget |
+| 9 | [From moves to RF waveforms](09_rf_waveforms.ipynb) | frequency is position; a move as tones; phases in closed form; why only frequencies and phases are stored |
+| 10 | [Chirps are lenses](10_acoustic_lensing.ipynb) | the chirp-induced cylindrical lens; astigmatism and defocus of a crossed pair; horizontal versus diagonal; which diagonal is clean |
+| 11 | [Carrying atoms: survival and heating](11_transport_survival.ipynb) | the Monte Carlo; the diagonal-versus-L check; why defocus heats most; the physical speed limit; kernels |
+| 12 | [Paths through the lattice](12_paths_through_the_lattice.ipynb) | fly-through lanes; straight paths and static-trap depth; shaking by passing traps; kicks to static atoms |
+| 13 | [The physics referee](13_the_physics_referee.ipynb) | episodes, loss channels, timing, feedback rounds, grading, benchmarking under the physics |
+| 14 | [A CNN policy trained on net_fly](14_cnn_policy.ipynb) | imitating moves; training data from any planner; the policy against net_fly under both referees; FPGA speed |
 
 To run them:
 
@@ -23,5 +32,5 @@ jupyter lab tutorials/
 ```
 
 Tutorial 6 saves its animation to `figures/`, and Tutorial 8 its int8 weights.
-Tutorial 8's training demo needs PyTorch (`pip install -e ".[cnn]"`); the rest of it
-does not.
+The training demos in Tutorials 8 and 14 need PyTorch (`pip install -e ".[cnn]"`);
+the rest of those notebooks does not.

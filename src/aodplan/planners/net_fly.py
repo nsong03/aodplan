@@ -249,7 +249,8 @@ def net_fly(grid: Grid, target: Target, c_load: float = 10.0, c_move: float = 1.
             }
             potential = holes - occ_blk_box
             n_take = int(min(n_dst, potential.size))
-            for didx in np.argpartition(potential.ravel(), -n_take)[-n_take:]:
+            # stable sort: ties go to the lowest index on every machine
+            for didx in np.argsort(-potential.ravel(), kind="stable")[:n_take]:
                 er, ec = (int(v) for v in np.unravel_index(didx, potential.shape))
                 if potential[er, ec] > 0:
                     pairs.append((float(holes[er, ec]) / min_cost, M, N, er, ec))
@@ -293,7 +294,7 @@ def net_fly(grid: Grid, target: Target, c_load: float = 10.0, c_move: float = 1.
             score[(dr == 0) & (dc == 0)] = -np.inf     # the identity move
 
             k = int(min(top_k, score.size))
-            for idx in np.argpartition(score.ravel(), -k)[-k:]:
+            for idx in np.argsort(-score.ravel(), kind="stable")[:k]:
                 a, b = (int(v) for v in np.unravel_index(idx, score.shape))
                 if not np.isfinite(score[a, b]):
                     continue

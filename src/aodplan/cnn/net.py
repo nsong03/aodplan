@@ -35,8 +35,9 @@ def _torch():
     return torch
 
 
-def build_model(channels: int = 32, dilations=(1, 2, 4, 8)):
-    """A fresh assignment CNN (a torch.nn.Module)."""
+def build_model(channels: int = 32, dilations=(1, 2, 4, 8), out_channels: int = 3):
+    """A fresh CNN (a torch.nn.Module): the assignment network by default, or any
+    other per-site head with `out_channels` outputs (the move policy uses 5)."""
     torch = _torch()
     nn = torch.nn
 
@@ -51,7 +52,7 @@ def build_model(channels: int = 32, dilations=(1, 2, 4, 8)):
                     nn.Conv2d(channels, channels, 3, padding=d, dilation=d),
                     nn.Conv2d(channels, channels, 3, padding=d, dilation=d),
                 ]))
-            self.head = nn.Conv2d(channels, 3, 1)
+            self.head = nn.Conv2d(channels, out_channels, 1)
 
         def forward(self, x):
             x = torch.relu(self.stem(x))

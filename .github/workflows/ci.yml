@@ -17,7 +17,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[dev]"
-      - run: ruff check src tests benchmarks
+      - run: ruff check src tests benchmarks scripts
       - run: pytest -m "not slow"
 
   slow:

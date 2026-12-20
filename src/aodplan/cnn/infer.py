@@ -108,6 +108,10 @@ class CNN:
                 record[f"block{i}_1"] = h.max()
         return conv2d(h, w["head_w"], 1) + w["head_b"][:, None, None]
 
+    def raw(self, x: np.ndarray, int8: bool = False) -> np.ndarray:
+        """Unscaled network output (C, H, W)."""
+        return self._forward_int8(x) if int8 else self._forward(x.astype(np.float32))
+
     def forward(self, x: np.ndarray, int8: bool = False) -> np.ndarray:
         """Raw output (3, H, W): [row shift, column shift, used logit].
 

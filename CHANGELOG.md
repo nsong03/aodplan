@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.0.0 (2026-12-19)
+
+The physics referee: algorithms are graded by simulating what happens to the atoms.
+The fast model of 0.x stays available for quick tests.
+
+- `aodplan.physics`: parameters (defaults from Lu, Song et al., arXiv:2510.11451),
+  the astigmatic moving tweezer with chirp-induced focal shifts Z = (F/v) dX/dt per
+  axis, minimum-jerk paths through the lattice (L-shaped and straight, with the
+  clearest lift), classical Monte Carlo transport including the static traps
+  passed, cached transport kernels, and impulse-approximation heating of static
+  atoms.
+- `aodplan.rf`: compiles scheduled moves into per-axis tone programs (start
+  frequencies, phases, one shared minimum-jerk offset); phases in closed form.
+- `aodplan.env`: survival-based and fast-model schedulers; episodes with sampled
+  losses by cause, feedback rounds and grading; `PhysicsBenchmark`.
+- `aodplan.cnn.policy`: a move-by-move CNN policy imitating any planner (pretrained
+  on `net_fly`), registered as `cnn_policy`.
+- `scripts/`: trace generation, training and evaluation for large runs.
+- `net_fly` breaks ties by index, so its plans are the same on every machine (shot 0
+  of the storage zone: 906 moves, cost 30,063; before: 927 and 30,870).
+- Tutorials 9 to 14.
+
 ## 0.3.0 (2026-12-19)
 
 The hardware layer: RF waveforms and a CNN for an FPGA.

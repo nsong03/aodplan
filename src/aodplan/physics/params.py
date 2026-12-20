@@ -1,0 +1,197 @@
+"""Physical parameters of the rearrangement hardware, in SI units.
+
+Defaults follow Lu, Song et al., "Astigmatism-free 3D optical tweezer control for
+rapid atom rearrangement", arXiv:2510.11451: 87Rb in 808 nm tweezers of depth
+h x 20 MHz, waist 1.1 um, objective focal length 6.5 mm and an AOD acoustic velocity
+of 650 m/s (which gives the paper's 8.1 um per MHz). The lattice pitch (3 um), the
+loss channels and the initial temperature are typical values; change them to match
+your apparatus.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+
+import numpy as np
+
+__all__ = ["H", "KB", "AMU", "Species", "Tweezer", "AOD", "Lattice", "Losses",
+           "Numerics", "PhysicsConfig", "RB87", "DEFAULT_CONFIG"]
+
+H = 6.62607015e-34      # Planck constant (J s)
+KB = 1.380649e-23       # Boltzmann constant (J/K)
+AMU = 1.66053906660e-27  # atomic mass unit (kg)
+
+
+@dataclass(frozen=True)
+class Species:
+    """The trapped atom."""
+
+    name: str = "Rb87"
+    mass_amu: float = 86.909180
+
+    @property
+    def mass(self) -> float:
+        return self.mass_amu * AMU
+
+
+RB87 = Species()
+
+
+@dataclass(frozen=True)
+class Tweezer:
+    """A focused Gaussian tweezer (moving AOD tweezers and static traps alike).
+
+    wavelength : trap light (m).
+    waist      : 1/e^2 intensity radius at focus (m).
+    depth_hz   : trap depth U0 / h (Hz).
+    rayleigh   : Rayleigh range (m); by default pi w0^2 / wavelength.
+    """
+
+    wavelength: float = 808e-9
+    waist: float = 1.1e-6
+    depth_hz: float = 20e6
+    rayleigh: float | None = None
+
+    @property
+    def depth(self) -> float:
+        """Trap depth U0 in joules."""
+        return H * self.depth_hz
+
+    @property
+    def z_r(self) -> float:
+        if self.rayleigh is not None:
+            return self.rayleigh
+        return np.pi * self.waist**2 / self.wavelength
+
+    def radial_frequency(self, mass: float) -> float:
+        """Harmonic radial trap frequency omega_r (rad/s)."""
+        return float(np.sqrt(4 * self.depth / (mass * self.waist**2)))
+
+    def axial_frequency(self, mass: float) -> float:
+        """Harmonic axial trap frequency omega_z (rad/s)."""
+        return float(np.sqrt(2 * self.depth / (mass * self.z_r**2)))
+
+
+@dataclass(frozen=True)
+class AOD:
+    """The crossed AOD pair and the optics after it.
+
+    acoustic_velocity : sound speed in the AOD crystal (m/s).
+    focal_length      : effective focal length F of the objective, referred to the
+                        AOD (m). Position is X = (wavelength F / v) f.
+    lens_sign         : (column axis, row axis) sign of the chirp lens for motion
+                        toward +column / +row. Equal signs make motion along the
+                        (+, +) diagonal astigmatism-free; flipping one sign (a
+                        mirrored AOD or the other diffraction order) moves the clean
+                        diagonal to (+, -).
+    center_frequency  : RF frequency of lattice site (0, 0) on each axis (Hz).
+    """
+
+    acoustic_velocity: float = 650.0
+    focal_length: float = 6.5e-3
+    lens_sign: tuple[int, int] = (1, 1)
+    center_frequency: tuple[float, float] = (75e6, 75e6)
+
+    def meters_per_hz(self, wavelength: float) -> float:
+        """Tweezer displacement per unit RF frequency (m/Hz)."""
+        return wavelength * self.focal_length / self.acoustic_velocity
+
+    @property
+    def focus_per_velocity(self) -> float:
+        """Focal shift per unit tweezer velocity, F / v (s): Z = (F/v) dX/dt."""
+        return self.focal_length / self.acoustic_velocity
+
+
+@dataclass(frozen=True)
+class Lattice:
+    """The static trap array (for example made by an SLM).
+
+    pitch     : site spacing (m).
+    trap      : the static traps. By default half as deep as the moving tweezers
+                (h x 10 MHz): the moving tweezer is usually made deeper so that the
+                atom follows it. Static traps as deep as the tweezer pull carried
+                atoms out of even the clearest diagonal lanes (Tutorial 12).
+    """
+
+    pitch: float = 3e-6
+    trap: Tweezer = field(default_factory=lambda: Tweezer(depth_hz=10e6))
+
+
+@dataclass(frozen=True)
+class Losses:
+    """Loss and heating channels outside transport.
+
+    initial_temperature : atom temperature after loading (K).
+    transfer_time       : time for the two handoffs of a move together (s).
+    transfer_survival   : survival of one handoff between static and moving traps
+                          (each move has two: pickup and drop-off).
+    transfer_heating    : temperature added per handoff (K).
+    vacuum_lifetime     : background-gas lifetime (s).
+    image_time          : duration of one image (s).
+    image_survival      : survival of one image.
+    image_heating       : temperature added by one image (K).
+    collision_distance  : a moving tweezer passing closer than this (m) to an
+                          occupied static site captures or kicks out its atom.
+    empty_landing       : what an empty moving tweezer does to an atom it lands on:
+                          "heat" (a handoff-like disturbance) or "evict" (loss, as
+                          in the fast model).
+    """
+
+    initial_temperature: float = 15e-6
+    transfer_time: float = 15e-6
+    transfer_survival: float = 0.999
+    transfer_heating: float = 1e-6
+    vacuum_lifetime: float = 30.0
+    image_time: float = 10e-3
+    image_survival: float = 0.995
+    image_heating: float = 5e-6
+    collision_distance: float = 0.5e-6
+    empty_landing: str = "heat"
+
+
+@dataclass(frozen=True)
+class Numerics:
+    """Integration and sampling settings for the transport simulation.
+
+    steps_per_period : time steps per radial trap period.
+    kernel_atoms     : Monte Carlo trajectories per temperature bin of a kernel.
+    kernel_temps     : initial temperatures (K) at which kernels are tabulated.
+    """
+
+    steps_per_period: int = 40
+    kernel_atoms: int = 96
+    kernel_temps: tuple[float, ...] = (5e-6, 15e-6, 30e-6, 60e-6, 100e-6, 160e-6, 250e-6)
+
+
+@dataclass(frozen=True)
+class PhysicsConfig:
+    """Everything the physics simulation needs."""
+
+    species: Species = field(default_factory=Species)
+    tweezer: Tweezer = field(default_factory=Tweezer)
+    aod: AOD = field(default_factory=AOD)
+    lattice: Lattice = field(default_factory=Lattice)
+    losses: Losses = field(default_factory=Losses)
+    numerics: Numerics = field(default_factory=Numerics)
+
+    def replace(self, **changes) -> PhysicsConfig:
+        """A copy with some top-level parts replaced."""
+        return replace(self, **changes)
+
+    @property
+    def mass(self) -> float:
+        return self.species.mass
+
+    def site_to_meters(self, rc) -> np.ndarray:
+        """Lattice (row, col) to physical (x, y) = (col, row) * pitch."""
+        rc = np.asarray(rc, dtype=float)
+        return np.stack([rc[..., 1], rc[..., 0]], axis=-1) * self.lattice.pitch
+
+    def key(self) -> str:
+        """A short stable hash of the configuration (for caches)."""
+        import hashlib
+
+        return hashlib.sha1(repr(self).encode()).hexdigest()[:12]
+
+
+DEFAULT_CONFIG = PhysicsConfig()

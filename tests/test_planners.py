@@ -41,9 +41,12 @@ def test_all_builtins_are_registered():
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c["name"] for c in CASES])
-@pytest.mark.parametrize("name", BUILTIN)
+@pytest.mark.parametrize("name", [n for n in BUILTIN if n != "net_fly"])
 def test_same_moves_as_the_original_code(case, name):
-    """Each ported planner emits exactly the moves the original package emitted."""
+    """Each ported planner emits exactly the moves the original package emitted.
+
+    net_fly is the exception: since v2 it breaks ties between equally good candidates
+    by index, so its plans no longer depend on the CPU (see the next test)."""
     expected = case["plans"][name]
     grid, target = Grid(np.array(case["occ"], bool)), Target(np.array(case["mask"], bool))
     planner = get_planner(name)
@@ -52,6 +55,18 @@ def test_same_moves_as_the_original_code(case, name):
             planner.plan(grid, target)
         return
     assert planner.plan(grid, target) == [_decode(m) for m in expected]
+
+
+NET_FLY_V2 = {c["name"]: c["moves"] for c in
+              json.loads((Path(__file__).parent / "data" / "net_fly_v2_plans.json").read_text())}
+
+
+@pytest.mark.parametrize("case", CASES, ids=[c["name"] for c in CASES])
+def test_net_fly_is_deterministic(case):
+    """net_fly's plans are pinned: ties are broken by index, the same on every machine."""
+    grid, target = Grid(np.array(case["occ"], bool)), Target(np.array(case["mask"], bool))
+    plan = get_planner("net_fly").plan(grid, target)
+    assert [[m.r0, m.c0, m.M, m.N, m.dr, m.dc] for m in plan] == NET_FLY_V2[case["name"]]
 
 
 @pytest.mark.parametrize("name", [n for n in BUILTIN if n != "zhang2025_pcfa"])
