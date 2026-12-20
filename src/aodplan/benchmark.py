@@ -14,7 +14,11 @@ Examples
 
 Every planner sees exactly the same shots, so results for one shot form a paired
 comparison. ``summarize`` reports, for each planner, the fraction of shots on which
-it had the lowest cost of all planners (``win_rate``).
+it had the lowest cost of all planners (``win_rate``). :func:`compare` says whether
+one planner beats another: the mean paired difference and its standard error.
+
+>>> from aodplan.benchmark import compare
+>>> compare(table, baseline="net_fly")         # doctest: +SKIP
 """
 
 from __future__ import annotations
@@ -35,7 +39,7 @@ from .core.timing import DEFAULT_HARDWARE, Hardware
 from .planners.base import Planner, get_planner
 from .simulator import simulate
 
-__all__ = ["Task", "Benchmark", "STORAGE_ZONE"]
+__all__ = ["Task", "Benchmark", "STORAGE_ZONE", "compare"]
 
 
 @dataclass(frozen=True)
@@ -291,6 +295,45 @@ class Benchmark:
             rows.append(row)
         return pd.DataFrame(rows).sort_values("cost_mean", na_position="last",
                                               ignore_index=True)
+
+
+def compare(results, baseline: str = "net_fly", metric: str = "cost"):
+    """Is each planner better than `baseline`? Paired over the shots both completed.
+
+    Works on the tables of :class:`Benchmark` (fast model) and
+    :class:`~aodplan.env.PhysicsBenchmark` (physics referee). Lower `metric` is
+    better. Returns one row per planner:
+
+    * ``mean``, ``baseline``: the means of `metric` over the paired shots;
+    * ``diff`` and ``se``: the mean of (planner - baseline) shot by shot, and its
+      standard error. ``|diff| > 2 se`` is the usual sign of a real difference;
+      more shots shrink ``se`` as one over their square root;
+    * ``ratio``: mean over baseline mean;
+    * ``better``: the fraction of shots on which the planner was strictly lower.
+    """
+    import pandas as pd
+
+    d = results
+    if "status" in d:
+        d = d[d["status"].isin(["ok", "incomplete"])]
+    keys = [k for k in ("task", "shot") if k in d]
+    wide = d.pivot_table(index=keys, columns="planner", values=metric, aggfunc="first")
+    if baseline not in wide:
+        raise KeyError(f"baseline {baseline!r} is not in the table")
+    rows = []
+    for name in dict.fromkeys(d["planner"]):
+        pair = wide[[name, baseline]].dropna() if name != baseline else wide[[name]].dropna()
+        a = pair[name].to_numpy(float)
+        b = pair[baseline].to_numpy(float) if name != baseline else a
+        diff = a - b
+        n = len(diff)
+        rows.append({"planner": name, "shots": n, "mean": a.mean() if n else np.nan,
+                     "baseline": b.mean() if n else np.nan,
+                     "diff": diff.mean() if n else np.nan,
+                     "se": diff.std(ddof=1) / np.sqrt(n) if n > 1 else np.nan,
+                     "ratio": a.mean() / b.mean() if n and b.mean() else np.nan,
+                     "better": float((diff < 0).mean()) if n else np.nan})
+    return pd.DataFrame(rows).sort_values("diff", ignore_index=True)
 
 
 def _report(done, total, name, shot, row, t_start):

@@ -57,14 +57,18 @@ class PhysicsBenchmark:
     rounds           : feedback rounds per shot.
     scheduler_kwargs : passed to `SurvivalScheduler` (for example loss_cost=20e-3).
     n_workers        : processes (None: run inline).
+    first_shot       : number of the first shot. A shot's result depends only on its
+                       number, so runs over different shots (on different machines)
+                       can be concatenated, and a run can be extended later.
     """
 
     def __init__(self, planners, task: Task, n_shots: int = 10, seed0: int = 0,
                  config: PhysicsConfig = DEFAULT_CONFIG, rounds: int = 3,
                  scheduler_kwargs: dict | None = None, weights: GradeWeights = DEFAULT_WEIGHTS,
-                 n_workers: int | None = None):
+                 n_workers: int | None = None, first_shot: int = 0):
         self.planners = list(planners)
         self.task, self.n_shots, self.seed0 = task, n_shots, seed0
+        self.first_shot = first_shot
         self.config, self.rounds = config, rounds
         self.scheduler_kwargs = scheduler_kwargs or {}
         self.weights, self.n_workers = weights, n_workers
@@ -72,8 +76,8 @@ class PhysicsBenchmark:
     def run(self, progress: bool = False):
         import pandas as pd
 
-        jobs = [(p, self.task, s, self.seed0, self.weights)
-                for s in range(self.n_shots) for p in self.planners]
+        shots = range(self.first_shot, self.first_shot + self.n_shots)
+        jobs = [(p, self.task, s, self.seed0, self.weights) for s in shots for p in self.planners]
         init = (self.config, self.rounds, self.scheduler_kwargs)
         rows = []
         if self.n_workers:

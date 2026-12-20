@@ -24,6 +24,7 @@ they compute transport kernels (cached in `tutorials/kernels/` afterwards).
 | 13 | [The physics referee](13_the_physics_referee.ipynb) | episodes, loss channels, timing, feedback rounds, grading, benchmarking under the physics |
 | 14 | [A CNN policy trained on net_fly](14_cnn_policy.ipynb) | imitating moves; training data from any planner; the policy against net_fly under both referees; FPGA speed |
 | 15 | [A diagonal array](15_a_diagonal_array.ipynb) | turning the array 45 degrees; row moves that ramp both AODs; speed limits along each lattice axis; why rectangles stop being tone grids; whole rearrangements |
+| 16 | [Your own planner, from idea to a trained CNN](16_adding_a_planner.ipynb) | a planner in a file; specs; `check_planner`; paired comparisons under both referees and how many shots they need; training a CNN on any planner; how `flow_fly` was built |
 
 To run them:
 
@@ -32,6 +33,7 @@ pip install -e ".[tutorials]"
 jupyter lab tutorials/
 ```
 
-Tutorial 6 saves its animation to `figures/`, and Tutorial 8 its int8 weights.
-The training demos in Tutorials 8 and 14 need PyTorch (`pip install -e ".[cnn]"`);
+Tutorial 6 saves its animation to `figures/`, Tutorial 8 its int8 weights, and
+Tutorial 16 writes `my_planners.py` and a tiny trained policy under `runs/`. The
+training demos in Tutorials 8, 14 and 16 need PyTorch (`pip install -e ".[cnn]"`);
 the rest of those notebooks does not.

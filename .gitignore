@@ -14,3 +14,7 @@ htmlcov/
 *.so
 .ipynb_checkpoints/
 tutorials/kernels/
+tutorials/my_planners.py
+tutorials/runs/
+runs/
+tutorials/figures/cnn_int8_weights.npz

@@ -288,13 +288,22 @@ class Environment:
 
     def run(self, grid: Grid, target: Target, planner, seed: int | None = None,
             keep_logs: bool = False) -> EpisodeResult:
-        """One shot: plan, execute, image, repeat."""
-        rng = np.random.default_rng(seed)
+        """One shot: plan, execute, image, repeat.
+
+        Images draw from their own random stream, so the k-th image of a shot
+        loses the same sites whatever the planner did before it (common random
+        numbers). Comparing planners on the same seeds then measures what the
+        planners did, not which atoms the camera happened to lose: the paired
+        difference between two planners is several times less noisy.
+        """
+        move_seq, image_seq = np.random.SeedSequence(seed).spawn(2)
+        rng = np.random.default_rng(move_seq)
+        image_rng = np.random.default_rng(image_seq)
         L = self.config.losses
         state = ArrayState.load(grid, L.initial_temperature)
         lost: Counter = Counter()
         logs, n_moves, motion, plan_t, rounds = [], 0, 0.0, 0.0, 0
-        lost["imaging"] += self.image(state, rng)
+        lost["imaging"] += self.image(state, image_rng)
         image_time = L.image_time
         for _ in range(self.rounds):
             observed = Grid(state.occ.copy())
@@ -314,7 +323,7 @@ class Environment:
                     n_moves += 1
                     if keep_logs:
                         logs.append(log)
-            lost["imaging"] += self.image(state, rng)
+            lost["imaging"] += self.image(state, image_rng)
             image_time += L.image_time
         in_target = state.occ & target.mask
         return EpisodeResult(target.n_required, int(in_target.sum()), rounds, n_moves, motion,

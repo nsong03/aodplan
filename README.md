@@ -68,9 +68,10 @@ print(ap.simulate(grid, target, planner.solve(grid, target)))   # fast model
 print(Environment().run(grid, target, planner, seed=1))         # physics referee
 ```
 
-Any function or `Planner` subclass registered with `@ap.register_planner` can be
-tested under both referees, and benchmarked with `Benchmark` (fast model) or
-`PhysicsBenchmark` (physics).
+Any planner, including one in a file of your own (`"my_planners.py:fn"`), can be
+checked with `ap.check_planner`, tested under both referees, benchmarked with
+`Benchmark` (fast model) or `PhysicsBenchmark` (physics), and distilled into a CNN.
+See [Adding a planner](#adding-a-planner).
 
 ## What the physics says about crossed AODs
 
@@ -108,34 +109,65 @@ w0 = 1.1 µm, F = 6.5 mm, v = 650 m/s.
 
 | Name | Idea |
 |---|---|
+| `flow_fly` | each step, the move that lowers an estimate of the work left the most per unit cost; also slides holes toward the reservoir, and prices carried target atoms |
 | `net_fly` | each step, the move with the most target gain per unit cost; holey apertures and lossy moves allowed |
 | `rect_fly_hybrid`, `rect_fly_fast` | fly the largest solid block of atoms into the largest hole |
 | `assignment` | minimum-distance atom-to-site matching, routed and batched |
 | `compression`, `psca`, `parallel_sweep` | column and row compression and sweeps |
 | `wang2023_tetris`, `zhang2025_pcfa`, `li2025_ppm` | reimplementations of published planners |
 | `cnn` | an FPGA-style CNN predicts the matching, routed like `assignment` |
-| `cnn_policy` | an FPGA-style CNN imitates `net_fly` one move at a time (`aodplan.cnn.policy`) |
+| `cnn_policy`, `cnn_flow` | an FPGA-style CNN imitates `net_fly` (`flow_fly`) one move at a time (`aodplan.cnn.policy`) |
 
 Sources: [docs/planners.md](docs/planners.md).
 
+## Adding a planner
+
+```python
+import aodplan as ap
+ap.check_planner("my_planners.py:my_planner")    # fills targets? legal? deterministic?
+```
+
+```bash
+python scripts/evaluate.py --referee fast --planners net_fly my_planners.py:my_planner \
+    --task zone --size 20 60 --rows 8 --load 0.55 --shots 20      # fast model
+python scripts/evaluate.py --planners net_fly my_planners.py:my_planner \
+    --task zone --size 12 24 --rows 5 --load 0.55 --shots 400     # physics referee
+python scripts/distill.py --teacher my_planners.py:my_planner --out runs/mine   # a CNN
+```
+
+A planner is a function `fn(grid, target, **params) -> moves` in a file of your own,
+referred to by a spec (`"file.py:fn"`, `"fn_name(k=3)"`) anywhere a planner name
+goes. `evaluate.py` ends with a paired comparison (mean difference per shot and its
+standard error). [docs/adding-a-planner.md](docs/adding-a-planner.md) has the
+whole path, what to watch for, and how `flow_fly` was built with it; Tutorial 16
+runs it on small arrays. Start from [examples/my_planner.py](examples/my_planner.py).
+
 ## Results
 
-Under the physics referee: mean cost in ms (time plus 10 ms per defect), 10 paired
-shots per task.
+Under the physics referee: mean cost in ms (time plus 10 ms per defect), paired
+shots (200 on the aligned tasks, 100 on the rotated one).
 
 | Planner | Square 14 x 14, 8 x 8 target | Storage zone 12 x 24, 5-row target | Same zone, array at 45° |
 |---|---:|---:|---:|
-| `li2025_ppm` | **25.7** | 44.1 | 45.3 |
-| `net_fly` | 32.7 | 40.2 | 46.9 |
-| `cnn_policy` | 34.4 | **39.5** | **41.1** |
-| `assignment` | 33.2 | 42.5 | 44.1 |
-| `rect_fly_hybrid` | 38.5 | 47.9 | 69.0 |
+| `flow_fly` | **28.8** | 40.5 | 45.7 |
+| `net_fly` | 30.1 | 43.3 | 48.7 |
+| `net_fly(c_kill=10)` | 28.9 | **39.8** | 45.1 |
+| `cnn_policy` | 30.8 | 43.6 | **43.8** |
+| `cnn_flow` | 30.6 | 44.0 | 44.1 |
+| `li2025_ppm` | 30.6 | 47.1 | 45.8 |
+| `assignment` | 33.6 | 49.7 | 48.4 |
+| `rect_fly_hybrid` | 33.4 | 52.5 | 69.0 |
 
 Images dominate the clock on arrays this small, so planners that lose fewer atoms,
-and need fewer feedback rounds, win. The CNN policy stays within 5% of `net_fly`
-on the aligned tasks; differences of a few ms are within the noise of 10 shots.
-Under the fast model `net_fly` is the cheapest on every shot of the full-size tasks.
-Full tables and caveats: [docs/results.md](docs/results.md).
+and need fewer feedback rounds, win. `flow_fly` beats `net_fly` by 1.3 to 3.0 ms
+per shot (3 to 4 standard errors), but `net_fly` with the same price on lost atoms
+(`net_fly(c_kill=10)`) does as well. Paired standard errors are 0.3 to 1.2 ms here;
+see [docs/results.md](docs/results.md).
+
+Under the fast model, `flow_fly` is the cheapest planner on the full-size tasks:
+6.9% below `net_fly` on the 50 x 200 storage zone (18 of 20 shots cheapest of all)
+and 21% below on the 100 x 100 square (every shot), and 4.9% and 18.6% below
+`net_fly(c_kill=10)`.
 
 ## Scaling up (AWS)
 
@@ -147,6 +179,9 @@ python scripts/make_traces.py --teacher net_fly --instances 50000 --size 16 48 \
 python scripts/train_policy.py --data data/net_fly --epochs 30 --out runs/policy
 python scripts/evaluate.py --planners net_fly cnn_policy --policy runs/policy/policy.npz \
     --size 16 --side 10 --shots 500 --workers 32 --out results/eval.csv
+
+python scripts/distill.py --teacher flow_fly --instances 50000 --size 16 48 \
+    --workers 32 --epochs 40 --physics 500 --out runs/flow_fly   # all of the above in one
 ```
 
 ## Tutorials
@@ -170,6 +205,11 @@ The physics referee:
 12. [Paths through the lattice](tutorials/12_paths_through_the_lattice.ipynb)
 13. [The physics referee](tutorials/13_the_physics_referee.ipynb)
 14. [A CNN policy trained on net_fly](tutorials/14_cnn_policy.ipynb)
+15. [A diagonal array](tutorials/15_a_diagonal_array.ipynb)
+
+Your own planner:
+
+16. [From idea to a trained CNN](tutorials/16_adding_a_planner.ipynb)
 
 ## Layout
 
@@ -185,9 +225,10 @@ src/aodplan/
   env/           scheduler, episode (execution, feedback, grading), physics benchmark
   cnn/           FPGA-style networks: matching CNN and move policy, numpy/int8 inference
   viz.py         pictures and animations
-scripts/         trace generation, training and evaluation for large runs
+scripts/         evaluation, distillation (traces + training + comparison) for large runs
+examples/        a planner in a file of its own, to start from
 tests/           unit tests, pinned plans, golden numbers, tutorial runs
-docs/            rules, physics, planners, results, hardware notes
+docs/            rules, physics, planners, adding a planner, results, hardware notes
 ```
 
 ## Tests
@@ -199,7 +240,8 @@ pytest -m slow           # full-size regression and all tutorials
 
 ## Versions
 
-* **v2 (this branch):** the physics referee, RF compilation and the CNN move policy.
+* **v2 (this branch):** the physics referee, RF compilation, the CNN move policy,
+  rotated arrays, `flow_fly` and the add-a-planner workflow.
 * **v1** (branch `v1`): the fast-model test bench, ghost-tweezer model and matching
   CNN.
 

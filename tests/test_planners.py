@@ -69,7 +69,12 @@ def test_net_fly_is_deterministic(case):
     assert [[m.r0, m.c0, m.M, m.N, m.dr, m.dc] for m in plan] == NET_FLY_V2[case["name"]]
 
 
-@pytest.mark.parametrize("name", [n for n in BUILTIN if n != "zhang2025_pcfa"])
+# Every registered planner, including ones added later, except those that only
+# handle other targets.
+SQUARE_ONLY = {"zhang2025_pcfa"}
+
+
+@pytest.mark.parametrize("name", [n for n in available_planners() if n not in SQUARE_ONLY])
 def test_every_planner_fills_a_storage_zone(name):
     grid = Grid.random(14, 36, p=0.55, seed=11)
     target = Target.block(grid.shape, 6, 36, anchor="bottom")

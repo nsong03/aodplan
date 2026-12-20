@@ -4,6 +4,7 @@
 name                   emits   idea
 =====================  ======  ===================================================
 ``net_fly``            rect    best target gain per unit cost; lossy moves allowed
+``flow_fly``           rect    best drop in the estimated work left per unit cost
 ``rect_fly_hybrid``    rect    largest solid block into the largest hole
 ``rect_fly_fast``      rect    the same, from two quick rectangle scans
 ``assignment``         line    Hungarian assignment, routed as L-paths, batched
@@ -25,10 +26,13 @@ from .base import (
     Planner,
     available_planners,
     get_planner,
+    parse_spec,
     planner_info,
     register_planner,
 )
+from .check import check_planner
 from .compression import compress_solve_batched as _compression
+from .flow_fly import flow_fly
 from .literature import li2025_ppm_batched as _li2025_ppm
 from .literature import wang2023_tetris_batched as _wang2023_tetris
 from .literature import zhang2025_pcfa_batched as _zhang2025_pcfa
@@ -38,12 +42,15 @@ from .psca import psca_solve_batched as _psca
 from .rect_fly import rect_fly_fast, rect_fly_hybrid
 
 __all__ = ["Planner", "FunctionPlanner", "register_planner", "get_planner",
-           "available_planners", "planner_info", "net_fly", "rect_fly_hybrid",
-           "rect_fly_fast"]
+           "available_planners", "planner_info", "parse_spec", "check_planner", "net_fly",
+           "flow_fly",
+           "rect_fly_hybrid", "rect_fly_fast"]
 
 _BUILTIN = [
     ("net_fly", net_fly, "rect",
      "Best target gain per unit cost each step; allows lossy moves."),
+    ("flow_fly", flow_fly, "rect",
+     "Best drop in the estimated work left per unit cost; slides holes toward the atoms."),
     ("rect_fly_hybrid", rect_fly_hybrid, "rect",
      "Largest solid block of atoms into the largest hole; never loses atoms."),
     ("rect_fly_fast", rect_fly_fast, "rect",

@@ -21,6 +21,7 @@ The pieces
 
 from . import waveform  # noqa: E402, F401  (aodplan.waveform)
 from .cnn.planner import CNNPlanner as _CNNPlanner  # noqa: E402
+from .cnn.policy import CNNFlowPlanner as _CNNFlowPlanner  # noqa: E402
 from .cnn.policy import CNNPolicyPlanner as _CNNPolicyPlanner  # noqa: E402
 from .core import (
                    DEFAULT_HARDWARE,
@@ -50,6 +51,7 @@ from .planners import (
                    FunctionPlanner,
                    Planner,
                    available_planners,
+                   check_planner,
                    get_planner,
                    planner_info,
                    register_planner,
@@ -58,8 +60,9 @@ from .simulator import MoveRecord, Result, Simulator, simulate
 
 register_planner("cnn", kind="line")(_CNNPlanner)
 register_planner("cnn_policy", kind="rect")(_CNNPolicyPlanner)
+register_planner("cnn_flow", kind="rect")(_CNNFlowPlanner)
 
-__version__ = "2.1.0"
+__version__ = "2.2.0"
 
 __all__ = [
     "Grid", "Target", "Axis", "RectMove", "LineMove", "legalize", "split_to_blocks",
@@ -68,5 +71,5 @@ __all__ = [
     "DEFAULT_HARDWARE", "move_time", "CostWeights", "DEFAULT_WEIGHTS", "move_distance",
     "Simulator", "simulate", "Result", "MoveRecord", "Planner", "FunctionPlanner",
     "register_planner", "get_planner", "available_planners", "planner_info",
-    "__version__",
+    "check_planner", "__version__",
 ]

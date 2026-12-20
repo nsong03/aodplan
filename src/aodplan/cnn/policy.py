@@ -37,7 +37,9 @@ from .data import encode, random_task
 from .infer import CNN
 
 __all__ = ["SIZE_SCALE", "SHIFT_SCALE", "MoveExample", "planner_traces", "make_policy_dataset",
-           "train_policy", "CNNPolicyPlanner", "pretrained_policy", "PRETRAINED_POLICY"]
+           "train_policy", "CNNPolicyPlanner", "CNNFlowPlanner", "pretrained_policy",
+           "load_policy",
+           "PRETRAINED_POLICY"]
 
 SIZE_SCALE = 8.0
 SHIFT_SCALE = 16.0
@@ -141,10 +143,31 @@ def train_policy(model, examples: list[MoveExample], epochs: int = 20, batch_siz
 
 
 def pretrained_policy(name: str = PRETRAINED_POLICY) -> CNN:
-    """The policy weights shipped with the package."""
-    path = resources.files("aodplan.cnn") / "weights" / name
-    with resources.as_file(path) as p:
-        return CNN.load(p)
+    """Policy weights shipped with the package, by file name or teacher name.
+
+    ``pretrained_policy("flow_fly")`` reads ``weights/policy_flow_fly_c32.npz``.
+    """
+    files = resources.files("aodplan.cnn") / "weights"
+    for candidate in (name, f"policy_{name}_c32.npz", f"{name}.npz"):
+        path = files / candidate
+        if path.is_file():
+            with resources.as_file(path) as p:
+                return CNN.load(p)
+    shipped = sorted(f.name for f in files.iterdir() if f.name.startswith("policy"))
+    raise FileNotFoundError(f"no shipped policy {name!r}; shipped: {', '.join(shipped)}")
+
+
+def load_policy(policy) -> CNN:
+    """A policy network from a `CNN`, a path to an .npz, or a shipped name."""
+    from pathlib import Path
+
+    if policy is None:
+        return pretrained_policy()
+    if isinstance(policy, CNN):
+        return policy
+    if Path(policy).is_file():
+        return CNN.load(policy)
+    return pretrained_policy(str(policy))
 
 
 def _read_move(out, r, c, shape):
@@ -159,40 +182,55 @@ def _read_move(out, r, c, shape):
 class CNNPolicyPlanner(Planner):
     """Plan with the move-policy CNN, one forward pass per move.
 
-    model     : a policy `CNN` (default: the pretrained weights).
+    policy    : the network: a `CNN`, a path to weights saved by
+                `scripts/train_policy.py` or `scripts/distill.py`, or the name of
+                shipped weights (default: the `net_fly` student; ``"flow_fly"`` for
+                the `flow_fly` student).
     int8      : run the integer datapath.
     top_k     : anchors read per step.
-    select    : "best" scores each candidate like net_fly (target sites gained per
-                unit of move cost, with `weights`) and takes the best; "first" takes
-                the highest-scoring anchor that gains anything.
+    select    : "best" scores every candidate and takes the best; "first" takes the
+                highest-scoring anchor that gains anything.
+    score     : how "best" ranks candidates. "ratio": target sites gained per unit
+                cost, like `net_fly`. "potential": the drop in the estimated work
+                left per unit cost, like `flow_fly` (`planners.flow_fly.score_move`).
+                Default: what the weights were trained for (saved in their
+                metadata), else "ratio".
     lossless  : skip candidates that would lose atoms (collisions, evictions,
                 atoms carried off the array). The network's proposals are noisier
                 than its teacher's, and under the physics a lost atom usually costs
                 an extra round.
     max_moves : safety limit (default: 4 x the number of target sites).
+    weights   : cost weights for the "ratio" score (default: `net_fly`'s).
+    model     : older name for `policy`.
     """
 
     name = "cnn_policy"
     kind = "rect"
     description = "Move-by-move CNN policy imitating a planner (one forward pass per move)"
 
-    def __init__(self, model: CNN | None = None, int8: bool = False, top_k: int = 16,
-                 select: str = "best", max_moves: int | None = None, weights=None,
-                 lossless: bool = True):
+    def __init__(self, policy=None, int8: bool = False, top_k: int = 16,
+                 select: str = "best", score: str | None = None, max_moves: int | None = None,
+                 weights=None, lossless: bool = True, model: CNN | None = None):
         from ..core.cost import CostWeights
 
-        self.model = model if model is not None else pretrained_policy()
+        self.model = load_policy(model if model is not None else policy)
         self.int8, self.top_k, self.max_moves = int8, top_k, max_moves
         self.select = select
+        self.score = score or self.model.meta.get("score", "ratio")
+        if self.score not in ("ratio", "potential"):
+            raise ValueError("score must be 'ratio' or 'potential'")
         self.lossless = lossless
         self.weights = weights or CostWeights(c_kill=3.0)
         self.fallbacks = 0
         self.passes = 0
 
     def plan(self, grid: Grid, target: Target) -> list[RectMove]:
+        from ..planners.flow_fly import carry_price, potential, score_move
+
         work = grid.copy()
         mask = target.mask
         limit = self.max_moves or 4 * int(mask.sum()) + 10
+        c_carry = carry_price(int(mask.sum()))
         moves: list[RectMove] = []
         self.fallbacks = self.passes = 0
         while len(moves) < limit:
@@ -202,6 +240,7 @@ class CNNPolicyPlanner(Planner):
                 break
             out = self.model.raw(encode(work, target), int8=self.int8)
             self.passes += 1
+            phi0 = potential(work.occ, mask) if self.score == "potential" else None
             order = np.argsort(-out[0].ravel(), kind="stable")[: self.top_k]
             chosen, best = None, 0.0
             for idx in order:
@@ -211,16 +250,21 @@ class CNNPolicyPlanner(Planner):
                     continue
                 mv = trim_to_carried(work, mv)
                 gain = target_gain(work, mv, mask)
-                if gain <= 0:
+                if gain <= 0 and self.score == "ratio":
                     continue
                 lost = move_outcome(work, mv).lost
                 if self.lossless and lost:
                     continue
+                if self.score == "potential":
+                    score, mv = score_move(work, mv, mask, phi0, c_carry=c_carry)
+                    if score <= 0:
+                        continue
+                else:
+                    w = self.weights
+                    score = gain / (w.c_load + w.c_move * move_distance(mv) + w.c_kill * lost)
                 if self.select == "first":
                     chosen = mv
                     break
-                w = self.weights
-                score = gain / (w.c_load + w.c_move * move_distance(mv) + w.c_kill * lost)
                 if score > best:
                     chosen, best = mv, score
             if chosen is None:
@@ -231,3 +275,18 @@ class CNNPolicyPlanner(Planner):
             apply_move(work, chosen)
             moves.append(chosen)
         return moves
+
+
+class CNNFlowPlanner(CNNPolicyPlanner):
+    """The policy network trained on `flow_fly`'s moves (`cnn_flow`).
+
+    Same as ``CNNPolicyPlanner(policy="flow_fly")``. It ranks the network's
+    candidates by target sites gained per unit cost, the rule `scripts/distill.py`
+    found gives this student the cheaper plans (saved in the weights' metadata).
+    """
+
+    name = "cnn_flow"
+    description = "Move-by-move CNN policy imitating flow_fly (one forward pass per move)"
+
+    def __init__(self, policy="flow_fly", **kwargs):
+        super().__init__(policy=policy, **kwargs)

@@ -112,3 +112,26 @@ def test_physics_benchmark_runs():
     summary = PhysicsBenchmark.summarize(table)
     assert len(table) == 4 and set(summary["planner"]) == {"li2025_ppm", "rect_fly_hybrid"}
     assert summary["win_rate"].sum() == pytest.approx(1.0)
+
+
+def test_physics_runs_can_be_split_by_shot():
+    """A shot's result depends only on its number: runs can be split and merged."""
+    pytest.importorskip("pandas")
+    from aodplan.benchmark import Task
+
+    task = Task.square(8, side=4, load_p=0.7)
+    kw = dict(config=DEFAULT_CONFIG, scheduler_kwargs={"probe_atoms": 16, "refine_atoms": 16})
+    whole = PhysicsBenchmark(["net_fly"], task, n_shots=3, **kw).run()
+    part = PhysicsBenchmark(["net_fly"], task, n_shots=1, first_shot=2, **kw).run()
+    assert part["shot"].tolist() == [2]
+    assert part["cost"].iloc[0] == pytest.approx(whole.loc[whole["shot"] == 2, "cost"].iloc[0])
+
+
+def test_images_draw_from_their_own_stream():
+    """With no planning to do, the first image loses the same atoms whatever the planner."""
+    g = ap.Grid.random(10, 10, p=0.6, seed=4)
+    t = ap.Target.block(g.shape, 3, 3, anchor="center")
+    env = Environment(DEFAULT_CONFIG, rounds=0)
+    a = env.run(g, t, ap.get_planner("net_fly"), seed=7)
+    b = env.run(g, t, ap.get_planner("li2025_ppm"), seed=7)
+    assert np.array_equal(a.final.occ, b.final.occ)

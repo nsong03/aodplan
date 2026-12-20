@@ -47,22 +47,32 @@ class CNN:
     """The trained network as plain arrays.
 
     weights : dict from `net.export_weights` (or `CNN.load`).
+    meta    : free-form facts saved with the weights (for a move policy: the teacher
+              and how candidate moves are scored; see `cnn.policy`).
     """
 
     weights: dict
     act_scale: dict = field(default_factory=dict)   # filled by `calibrate`
+    meta: dict = field(default_factory=dict)
 
     # ---- construction -----------------------------------------------------
 
     @classmethod
     def load(cls, path) -> CNN:
+        import json
+
         data = np.load(path)
-        w = {k: data[k] for k in data.files if not k.startswith("act_")}
+        w = {k: data[k] for k in data.files if not k.startswith(("act_", "meta_json"))}
         a = {k[4:]: float(data[k]) for k in data.files if k.startswith("act_")}
-        return cls(w, a)
+        meta = json.loads(str(data["meta_json"])) if "meta_json" in data.files else {}
+        return cls(w, a, meta)
 
     def save(self, path) -> None:
+        import json
+
         extra = {f"act_{k}": np.float32(v) for k, v in self.act_scale.items()}
+        if self.meta:
+            extra["meta_json"] = np.array(json.dumps(self.meta))
         np.savez_compressed(path, **self.weights, **extra)
 
     @property

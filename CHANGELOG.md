@@ -1,5 +1,41 @@
 # Changelog
 
+## 2.2.0 (2026-12-20)
+
+A new planner that beats `net_fly`, and a short path from a planner idea to a
+trained CNN.
+
+- `flow_fly`: `net_fly`'s search, but each move is valued by how much it lowers an
+  estimate of the work left (each hole's price of being filled on its own), per
+  unit cost. That lets it make moves `net_fly` never makes, which slide holes
+  toward the reservoir (conveyors and gravity windows), and fill the expensive
+  holes first. Each carried target atom is priced (`c_carry`, by default
+  `carry_price(n_target)`), because the hardware can drop it at every handoff.
+- `cnn_flow`: the policy CNN trained on `flow_fly`, shipped as
+  `cnn/weights/policy_flow_fly_c32.npz`.
+- Planner specs everywhere a name goes: `net_fly(c_kill=10)`,
+  `my_planners.py:fn`, `my_pkg.module:fn(k=3)`. Imported on demand, so they work
+  in worker processes and scripts; named by the spec in benchmark tables.
+- `aodplan.check_planner`: one call checks that a planner fills targets, leaves its
+  input alone, makes legal moves and is deterministic, and prices it against
+  `net_fly`.
+- `aodplan.benchmark.compare`: paired differences and standard errors against a
+  baseline, for fast-model and physics tables.
+- `scripts/distill.py`: traces, training, choice of candidate scoring and
+  student-versus-teacher comparison in one resumable command, for any planner spec.
+- `scripts/evaluate.py`: `--referee fast|physics`, planner specs, and a paired
+  comparison at the end.
+- CNN weights carry metadata (teacher, scoring rule). `CNNPolicyPlanner` takes
+  `policy=` (a path or shipped name) and `score="ratio"|"potential"`.
+- Physics referee: images draw from their own random stream, so the k-th image of
+  a shot loses the same sites whatever the planner did (common random numbers).
+  Paired comparisons are about a third less noisy. Physics numbers changed
+  within their noise; the physics benchmark was rerun with more shots.
+- Every registered planner is tested (the list in `tests/test_planners.py` was
+  hard-coded). New tests for `flow_fly`, specs, `check_planner`, `compare` and
+  policy metadata.
+- `docs/adding-a-planner.md`, `examples/my_planner.py`, Tutorial 16.
+
 ## 2.1.0 (2026-12-20)
 
 Rotated arrays and a sturdier scheduler.

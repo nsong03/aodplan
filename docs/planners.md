@@ -11,6 +11,7 @@ These plan directly in hardware moves (`RectMove`).
 | Name | Idea |
 |---|---|
 | `net_fly` | At every step, the move with the most target sites gained per unit cost. Apertures may contain holes, and moves that lose atoms are allowed when they pay. Candidates are found by cross-correlating the occupancy with each destination window's hole pattern. Plans with its own weights (`c_load=10, c_move=1, c_kill=3` by default) and a search budget (`n_shapes`, `n_dst`, `top_k`). |
+| `flow_fly` | `net_fly`'s search, but each move is valued by how much it lowers an estimate of the work left (the *potential*: each hole's price of being filled on its own, from its distance to the nearest atom outside the target), per unit cost. It therefore also makes moves that gain no target site but slide holes toward the reservoir: *conveyors* (a line of atoms slid into the gap in front of it) and *gravity windows* (a wide window shifted one site toward a run of holes). Each carried target atom is priced (`c_carry`, by default from the target size, `carry_price`), because on the hardware every handoff can drop it. See [adding-a-planner.md](adding-a-planner.md) for how it was built. |
 | `rect_fly_hybrid` | Fly the largest solid block of atoms that fits the largest hole in the target, searching shapes from large to small. Never loses an atom except in its last single-atom moves. |
 | `rect_fly_fast` | Like `rect_fly_hybrid`, but each move comes from two quick largest-rectangle scans. |
 
@@ -36,22 +37,24 @@ each paper's hardware, so cite them as "-style".
 | Name | Idea |
 |---|---|
 | `cnn` | A small convolutional network (`aodplan.cnn`) predicts which atom goes to which target site; a greedy decoder makes that a valid matching, and the `assignment` router turns it into moves. Trained to imitate `cnn.straight_matching`: minimum total distance, with ties broken toward straight moves. `get_planner("cnn", int8=True)` runs the integer datapath. See [hardware.md](hardware.md) and Tutorial 8. |
-| `cnn_policy` | A move-by-move policy: the same network with a 5-channel head proposes the next move's source corner, size and shift; the top 16 proposals are trimmed, those that would lose an atom are dropped, the rest are scored like `net_fly` (gain per cost) and the best is executed, with a one-atom fallback. One forward pass per move. Pretrained on 15,801 `net_fly` moves from 1,600 random arrays (10 to 18 sites). See Tutorial 14. |
+| `cnn_policy` | A move-by-move policy: the same network with a 5-channel head proposes the next move's source corner, size and shift; the top 16 proposals are trimmed, those that would lose an atom are dropped, the rest are scored like `net_fly` (gain per cost) and the best is executed, with a one-atom fallback. One forward pass per move. Pretrained on 15,801 `net_fly` moves from 1,600 random arrays (10 to 18 sites). See Tutorial 14. `cnn_policy(policy="path/to/policy.npz")` runs any trained policy (`scripts/distill.py`). |
+| `cnn_flow` | The same policy network trained by `scripts/distill.py` on `flow_fly`'s moves (15,881 moves from 1,600 random arrays, 25 epochs, 15 minutes on two CPU cores). It ranks its candidates by target sites gained per unit cost, which `distill.py` found gives cheaper plans than ranking them like `flow_fly`. Equivalent to `cnn_policy(policy="flow_fly")`. |
 
 ## Writing your own
 
+Write a function `fn(grid, target, **params) -> moves` in a file of your own and
+refer to it by spec, `"my_planners.py:fn"`, anywhere a planner name goes:
+
 ```python
 import aodplan as ap
-
-@ap.register_planner("my_planner")
-def my_planner(grid, target):
-    work, moves = grid.copy(), []
-    ...                                  # choose moves, ap.apply_move(work, move)
-    return moves
+ap.check_planner("my_planners.py:fn")                        # does it work?
+Benchmark(["net_fly", "my_planners.py:fn(k=3)"], task).run()  # how good is it?
 ```
 
-Then `ap.get_planner("my_planner")` and `Benchmark(["my_planner", ...], task)` work.
-Tutorial 4 builds a planner step by step.
+[adding-a-planner.md](adding-a-planner.md) walks through the whole path, from the
+first version to a trained CNN; Tutorial 4 builds a planner step by step and
+Tutorial 16 runs that path. Inside one Python session, `@ap.register_planner("name")`
+also gives a function a short name.
 
 ## Provenance
 

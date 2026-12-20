@@ -11,15 +11,19 @@ ruff check src tests benchmarks scripts
 
 ## Adding a planner
 
-1. Put it in `src/aodplan/planners/<name>.py`. It takes a `Grid` and a `Target`
-   and returns `RectMove`s (or `LineMove`s, registered with `kind="line"`). Work on
-   `grid.copy()`; never change the input.
-2. Register it in `src/aodplan/planners/__init__.py`. The parametrized tests in
-   `tests/test_planners.py` then check it fills a storage zone.
-3. Add a row to `docs/planners.md` with the source it implements. Reimplementations
+[docs/adding-a-planner.md](docs/adding-a-planner.md) is the full path. In short:
+
+1. Write `fn(grid, target, **params) -> moves` in a file of your own and check it:
+   `aodplan.check_planner("my_planners.py:fn")`.
+2. Compare it with `net_fly` under both referees, with enough shots:
+   `python scripts/evaluate.py --referee fast ...` and `python scripts/evaluate.py ...`
+   (physics). Report the paired differences and their standard errors.
+3. Optionally train a CNN on it: `python scripts/distill.py --teacher my_planners.py:fn`.
+4. To add it to the package: move it to `src/aodplan/planners/<name>.py`, add a line
+   to `_BUILTIN` in `src/aodplan/planners/__init__.py`, and a row to
+   `docs/planners.md` with the source it implements. Every registered planner is
+   tested automatically; add tests of what makes yours different. Reimplementations
    of published algorithms are named "-style".
-4. Run the benchmark (`python benchmarks/run_benchmark.py storage --shots 20`) and
-   say in the pull request how it compares.
 
 ## Changing the rules
 

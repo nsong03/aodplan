@@ -2,7 +2,7 @@
 
 Version 2 grades a planner by simulating what its plan does to the atoms. The fast
 model of v1 (`aodplan.simulate`, [rules.md](rules.md)) stays available for quick
-tests. Tutorials 9 to 14 walk through everything here.
+tests. Tutorials 9 to 15 walk through everything here.
 
 ## Workflow of one shot
 
@@ -18,6 +18,13 @@ tests. Tutorials 9 to 14 walk through everything here.
    again on the new image.
 7. **Grade.** Fill, defects, losses by cause, time, temperatures and a cost
    (`GradeWeights`).
+
+Images and moves draw from separate random streams seeded by the shot. On a given
+shot, every planner's k-th image therefore loses the same sites (common random
+numbers), so the difference between two planners on the same shots reflects what
+they did, not which atoms the camera happened to lose. Moves' losses still differ
+between planners. A shot's result depends only on its seed, so benchmark runs can be
+split by shot and merged.
 
 ## Optics of the moving tweezer
 

@@ -1,8 +1,16 @@
-"""Benchmark planners (including a trained CNN policy) under the physics referee.
+"""Benchmark planners under the physics referee (or the fast model) and say which wins.
 
     AODPLAN_KERNEL_DIR=/shared/kernels python scripts/evaluate.py \
-        --planners net_fly li2025_ppm cnn_policy --policy runs/policy_c32/policy.npz \
-        --task square --size 16 --side 10 --shots 200 --workers 32 --out results/eval.csv
+        --planners net_fly flow_fly 'cnn_policy(policy="runs/flow_fly/policy.npz")' \
+        --task zone --size 12 24 --rows 5 --load 0.55 --shots 400 --workers 32
+
+    python scripts/evaluate.py --referee fast --planners net_fly my_planners.py:mine \
+        --task zone --size 20 60 --rows 8 --load 0.55 --shots 20
+
+Planners are names or specs (`aodplan.get_planner`): ``net_fly(c_kill=10)``,
+``my_planners.py:my_planner``. The first planner is the baseline of the paired
+comparison printed at the end (``--baseline`` to choose another): the mean
+difference per shot and its standard error.
 
 The kernel directory is shared by all workers and runs, so transport kernels and
 survival curves are computed once.
@@ -15,14 +23,14 @@ import argparse
 
 def main():
     import aodplan as ap
-    from aodplan.benchmark import Task
-    from aodplan.cnn import CNN
-    from aodplan.cnn.policy import CNNPolicyPlanner
+    from aodplan.benchmark import Benchmark, Task, compare
     from aodplan.env import PhysicsBenchmark
 
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--planners", nargs="+", default=["net_fly", "li2025_ppm"])
-    p.add_argument("--policy", help="weights for cnn_policy (default: pretrained)")
+    p.add_argument("--planners", nargs="+", default=["net_fly", "flow_fly"])
+    p.add_argument("--baseline", default=None, help="planner to compare against (first)")
+    p.add_argument("--referee", choices=["physics", "fast"], default="physics")
+    p.add_argument("--policy", help="weights for cnn_policy (shorthand for a spec)")
     p.add_argument("--task", choices=["square", "zone"], default="square")
     p.add_argument("--size", type=int, nargs="+", default=[16])
     p.add_argument("--side", type=int, default=10)
@@ -39,28 +47,38 @@ def main():
     p.add_argument("--workers", type=int, default=None)
     p.add_argument("--out", default=None)
     a = p.parse_args()
-    planners = []
-    for name in a.planners:
-        if name == "cnn_policy":
-            planners.append(CNNPolicyPlanner(CNN.load(a.policy) if a.policy else None))
-        else:
-            planners.append(ap.get_planner(name))
+
+    planners = [f'cnn_policy(policy="{a.policy}")' if (s == "cnn_policy" and a.policy) else s
+                for s in a.planners]
+    for spec in planners:
+        ap.get_planner(spec)                          # fail early on a bad spec
     if a.task == "square":
         task = Task.square(a.size[0], side=a.side, load_p=a.load)
     else:
         rows, cols = (a.size + a.size)[:2]
         task = Task.storage_zone(rows=rows, cols=cols, block_rows=a.rows, load_p=a.load)
-    from aodplan.physics import DEFAULT_CONFIG, Lattice
 
-    config = DEFAULT_CONFIG.replace(lattice=Lattice(angle=a.angle))
-    bench = PhysicsBenchmark(planners, task, n_shots=a.shots, rounds=a.rounds, config=config,
-                             scheduler_kwargs={"rule": a.rule, "target": a.target,
-                                               "loss_cost": a.loss_cost},
-                             n_workers=a.workers)
-    table = bench.run(progress=True)
+    if a.referee == "fast":
+        table = Benchmark(planners, task, n_shots=a.shots, n_workers=a.workers).run()
+        summary = Benchmark.summarize(table)
+    else:
+        from aodplan.physics import DEFAULT_CONFIG, Lattice
+
+        config = DEFAULT_CONFIG.replace(lattice=Lattice(angle=a.angle))
+        bench = PhysicsBenchmark(planners, task, n_shots=a.shots, rounds=a.rounds,
+                                 config=config,
+                                 scheduler_kwargs={"rule": a.rule, "target": a.target,
+                                                   "loss_cost": a.loss_cost},
+                                 n_workers=a.workers)
+        table = bench.run(progress=True)
+        summary = PhysicsBenchmark.summarize(table)
     if a.out:
         table.to_csv(a.out, index=False)
-    print(PhysicsBenchmark.summarize(table).round(3).to_string())
+    print(summary.round(3).to_string())
+    if len(planners) > 1:
+        baseline = a.baseline or planners[0]
+        print(f"\npaired comparison with {baseline} (cost; negative diff = cheaper):")
+        print(compare(table, baseline=baseline).round(3).to_string(index=False))
 
 
 if __name__ == "__main__":
