@@ -141,3 +141,35 @@ def test_rf_program_is_consistent():
     assert prog.cols.offset(path.duration) == pytest.approx(-2 * hz_per_site())
     assert prog.rows.offset(path.duration) == pytest.approx(3 * hz_per_site())
     assert prog.n_numbers == 2 * (4 + 2) + 2 * (len(path.waypoints) + len(path.durations))
+
+
+def test_lattice_orientation():
+    from aodplan.physics import Lattice
+
+    assert np.allclose(Lattice().to_xy([[2, 3]]), [[3 * 3e-6, 2 * 3e-6]])   # x: cols, y: rows
+    rot = C.replace(lattice=Lattice(angle=45.0))
+    assert Lattice().axis_aligned and Lattice(angle=90).axis_aligned
+    assert not rot.lattice.axis_aligned
+    # a row move in a 45-degree array ramps both AODs equally: no astigmatism
+    res = simulate_transport(make_path(0, 10, "direct", 300e-6), 20, rot, rng=0,
+                             static_traps=False)
+    assert res.max_astig < 1e-12 and res.max_defocus > 1e-6
+    # a lattice rectangle is a tone grid only when aligned
+    aligned = compile_move(RectMove(0, 0, 2, 3, 0, 1), make_path(0, 1, "L", 1e-4), C)
+    assert aligned.extra_tweezers == 0
+    prog = compile_move(RectMove(0, 0, 1, 4, 0, 1), make_path(0, 1, "L", 1e-4), rot)
+    assert (prog.cols.n_tones, prog.rows.n_tones, prog.extra_tweezers) == (4, 4, 12)
+
+
+def test_two_aod_lens_from_the_rf_program():
+    """Z_x = (lambda F^2 / v^2) df_x/dt per AOD for a crossed pair of two AODs."""
+    lam, F, v = C.tweezer.wavelength, C.aod.focal_length, C.aod.acoustic_velocity
+    path = make_path(6, 6, "direct", 100e-6)
+    prog = compile_move(RectMove(0, 0, 1, 1, 6, 6), path)
+    t = np.linspace(5e-6, 95e-6, 19)
+    h = 1e-9
+    for axis, k in ((prog.cols, 0), (prog.rows, 1)):
+        fdot = (axis.offset(t + h) - axis.offset(t - h)) / (2 * h)
+        _, vel, _ = path.state(t, C.lattice.pitch)
+        z = beam.focal_shifts(vel[:, 0], vel[:, 1], C.aod)[k]
+        assert np.allclose(z, lam * F**2 / v**2 * fdot, rtol=1e-6, atol=1e-15)

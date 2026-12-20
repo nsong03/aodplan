@@ -3,18 +3,21 @@
 ## Under the physics referee (v2)
 
 Each planner played the same 10 random loadings per task, as full episodes. Default
-physics ([physics.md](physics.md)): survival-based scheduling at 0.999, up to three
-feedback rounds, 10 ms images. Cost is rearrangement time plus 10 ms per empty
-target site at the end (`GradeWeights()`). Means over 10 shots.
+physics ([physics.md](physics.md)): each move gets the duration with the lowest
+expected cost on its measured survival curve, up to three feedback rounds, 10 ms
+images. Cost is rearrangement time plus 10 ms per empty target site at the end
+(`GradeWeights()`). Means over 10 shots.
 
 Reproduce with:
 
 ```bash
 export AODPLAN_KERNEL_DIR=kernels
-python scripts/evaluate.py --planners net_fly cnn_policy li2025_ppm rect_fly_hybrid \
-    assignment --task square --size 14 --side 8 --shots 10 --workers 2
-python scripts/evaluate.py --planners net_fly cnn_policy li2025_ppm rect_fly_hybrid \
-    assignment --task zone --size 12 24 --rows 5 --load 0.55 --shots 10 --workers 2
+P="net_fly cnn_policy li2025_ppm rect_fly_hybrid assignment"
+python scripts/evaluate.py --planners $P --task square --size 14 --side 8 --shots 10 --workers 2
+python scripts/evaluate.py --planners $P --task zone --size 12 24 --rows 5 --load 0.55 \
+    --shots 10 --workers 2
+python scripts/evaluate.py --planners $P --task zone --size 12 24 --rows 5 --load 0.55 \
+    --shots 10 --workers 2 --angle 45
 ```
 
 Raw tables: `benchmarks/results/physics_*_raw.csv`.
@@ -23,21 +26,49 @@ Raw tables: `benchmarks/results/physics_*_raw.csv`.
 
 | Planner | Cost (ms) | Success | Rounds | Moves | Motion (ms) | Atoms lost | Final temp (µK) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `li2025_ppm` | **25.0** | 10 / 10 | 1.1 | 23.6 | 4.0 | 0.5 | 47 |
-| `net_fly` | 34.6 | 8 / 10 | 1.9 | 16.9 | 3.6 | 2.3 | 51 |
-| `cnn_policy` | 37.1 | 9 / 10 | 2.2 | 21.1 | 4.1 | 2.5 | 49 |
-| `assignment` | 41.4 | 9 / 10 | 1.7 | 30.2 | 12.4 | 1.5 | 49 |
-| `rect_fly_hybrid` | 44.1 | 6 / 10 | 2.1 | 17.0 | 8.1 | 3.6 | 47 |
+| `li2025_ppm` | **25.7** | 10 / 10 | 1.1 | 23.6 | 4.7 | 0.5 | 41 |
+| `net_fly` | 32.7 | 9 / 10 | 1.8 | 16.7 | 3.7 | 1.8 | 43 |
+| `assignment` | 33.2 | 9 / 10 | 1.5 | 30.2 | 6.2 | 1.4 | 44 |
+| `cnn_policy` | 34.4 | 9 / 10 | 1.9 | 20.5 | 4.4 | 1.6 | 43 |
+| `rect_fly_hybrid` | 38.5 | 8 / 10 | 1.9 | 16.3 | 7.5 | 2.1 | 45 |
+
 
 **Storage zone:** 12 x 24 array at 55% loading, bottom 5 rows as the target.
 
 | Planner | Cost (ms) | Success | Rounds | Moves | Motion (ms) | Atoms lost | Final temp (µK) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `net_fly` | **39.6** | 9 / 10 | 2.0 | 31.7 | 8.6 | 2.2 | 48 |
-| `cnn_policy` | 42.9 | 9 / 10 | 2.0 | 46.2 | 11.9 | 2.5 | 49 |
-| `li2025_ppm` | 56.1 | 7 / 10 | 1.9 | 56.6 | 24.1 | 2.4 | 49 |
-| `rect_fly_hybrid` | 58.1 | 8 / 10 | 1.9 | 30.6 | 27.1 | 3.1 | 42 |
-| `assignment` | 61.4 | 9 / 10 | 1.9 | 61.4 | 31.4 | 2.8 | 50 |
+| `cnn_policy` | **39.5** | 9 / 10 | 1.6 | 45.4 | 12.5 | 1.5 | 48 |
+| `net_fly` | 40.2 | 9 / 10 | 2.0 | 31.4 | 9.2 | 2.0 | 48 |
+| `assignment` | 42.5 | 9 / 10 | 1.5 | 60.0 | 15.5 | 1.6 | 47 |
+| `li2025_ppm` | 44.1 | 9 / 10 | 1.7 | 55.4 | 15.1 | 1.4 | 48 |
+| `rect_fly_hybrid` | 47.9 | 9 / 10 | 1.7 | 30.1 | 19.9 | 2.2 | 42 |
+
+
+**Storage zone, array turned 45 degrees** (`Lattice(angle=45)`): the same loadings.
+Lattice rows run along the AOD diagonal that ramps both AODs the same way, and every
+planned move is carried out one atom at a time (rectangles are not tone grids in a
+rotated array, [physics.md](physics.md#array-orientation)). Moves counts these
+single-atom moves.
+
+| Planner | Cost (ms) | Success | Rounds | Moves | Motion (ms) | Atoms lost | Final temp (µK) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `cnn_policy` | **41.1** | 8 / 10 | 1.7 | 56.4 | 11.1 | 2.1 | 44 |
+| `assignment` | 44.1 | 9 / 10 | 1.9 | 65.9 | 13.1 | 2.5 | 44 |
+| `li2025_ppm` | 45.3 | 7 / 10 | 1.9 | 60.8 | 12.3 | 2.3 | 44 |
+| `net_fly` | 46.9 | 8 / 10 | 2.1 | 55.9 | 11.9 | 2.5 | 47 |
+| `rect_fly_hybrid` | 69.0 | 7 / 10 | 2.2 | 56.4 | 33.0 | 3.1 | 47 |
+
+
+Paired by shot, rotated minus aligned (mean ± standard error):
+
+| Planner | Motion time (ms) | Cost (ms) |
+|---|---:|---:|
+| `li2025_ppm` | −2.8 ± 0.3 | +1.2 ± 6.2 |
+| `assignment` | −2.5 ± 0.4 | +1.5 ± 6.9 |
+| `cnn_policy` | −1.4 ± 0.3 | +1.6 ± 5.4 |
+| `net_fly` | +2.8 ± 0.6 | +6.8 ± 5.7 |
+| `rect_fly_hybrid` | +13.1 ± 1.6 | +21.1 ± 6.6 |
+
 
 **Reading these numbers.**
 
@@ -45,12 +76,20 @@ Raw tables: `benchmarks/results/physics_*_raw.csv`.
   motion is a few milliseconds. A plan that loses an atom in the target pays for at
   least one more round. The 0.5% loss per image alone gives a defect now and then.
 * **The best planner depends on the geometry.** `li2025_ppm` wins the centred square,
-  where it needs almost no second rounds. `net_fly` wins the storage zone, where its
-  wide moves save the most motion time.
-* **The CNN policy tracks its teacher.** It costs 7-8% more than `net_fly` on both
-  tasks, and beats every other planner on the storage zone. It plans with one
+  where it needs almost no second rounds. On the storage zone `cnn_policy` and
+  `net_fly` lead, within noise of each other: wide moves save the most motion time
+  there.
+* **The CNN policy tracks its teacher.** It costs 5% more than `net_fly` on the
+  square and 2% less on the zone, where it lost fewer atoms. It plans with one
   fixed-size forward pass per move (Tutorial 14). The zone's 24-site width is larger
   than anything in its training data (10-18 sites).
+* **Turning the array helps planners that move few atoms at a time** and hurts those
+  that rely on wide parallel moves. Single-atom moves along a rotated row are
+  faster, so `li2025_ppm`, `assignment` and `cnn_policy` save 1.4 to 2.8 ms of
+  motion per shot. `net_fly` and `rect_fly_hybrid` lose their parallelism and spend
+  3 and 13 ms more. Only `rect_fly_hybrid`'s change in total cost is larger than the
+  noise of 10 shots. A planner written for a rotated array (moving lines along the
+  lattice diagonals, the only clean tone grids there) has not been tried.
 * **Ten shots per task are few.** Differences of a few ms are within the noise;
   `scripts/evaluate.py` runs hundreds of shots in parallel.
 

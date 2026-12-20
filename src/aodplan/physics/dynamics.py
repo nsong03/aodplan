@@ -112,14 +112,17 @@ def nearby_static_sites(path: Path, radius_sites: float = 1.6, exclude_ends: boo
 
 
 def simulate_transport(path: Path, temperatures, config: PhysicsConfig = DEFAULT_CONFIG,
-                       rng=None, static_traps: bool = True, record: bool = False
-                       ) -> TransportResult:
+                       rng=None, static_traps: bool = True, record: bool = False,
+                       lens=None) -> TransportResult:
     """Carry thermal atoms along `path` and report survival and heating.
 
     temperatures : initial temperature of each simulated atom (K); an int n means n
                    atoms at the configured initial temperature.
     static_traps : include the static traps of lattice sites near the path.
     record       : keep a trace of the mean atom position and the focal shifts.
+    lens         : optional function (zx, zy) -> (zx, zy) applied to the chirp
+                   focal shifts, for experiments; for example
+                   `lambda zx, zy: ((zx + zy) / 2,) * 2` keeps only the defocus.
     """
     rng = np.random.default_rng(rng)
     if np.isscalar(temperatures) and float(temperatures).is_integer() and temperatures >= 1:
@@ -127,6 +130,7 @@ def simulate_transport(path: Path, temperatures, config: PhysicsConfig = DEFAULT
     pos, vel, e_in = sample_thermal(temperatures, config, rng)
     m, tw, aod = config.mass, config.tweezer, config.aod
     pitch = config.lattice.pitch
+    angle = config.lattice.angle
     wr = tw.radial_frequency(m)
     dt0 = 2 * np.pi / wr / config.numerics.steps_per_period
     n_steps = max(8, int(np.ceil(path.duration / dt0)))
@@ -134,15 +138,17 @@ def simulate_transport(path: Path, temperatures, config: PhysicsConfig = DEFAULT
 
     if static_traps:
         sites = nearby_static_sites(path)
-        s_xy = np.stack([sites[:, 1], sites[:, 0]], 1) * pitch if len(sites) else np.zeros((0, 2))
+        s_xy = config.lattice.to_xy(sites) if len(sites) else np.zeros((0, 2))
     else:
         s_xy = np.zeros((0, 2))
     s_tw = config.lattice.trap
     reach = 4.0 * max(tw.waist, s_tw.waist)
 
     def accel(r, t):
-        X, V, _ = path.state(t, pitch)
+        X, V, _ = path.state(t, pitch, angle)
         zx, zy = beam.focal_shifts(V[0], V[1], aod)
+        if lens is not None:
+            zx, zy = lens(zx, zy)
         rel = r.copy()
         rel[:, 0] -= X[0]
         rel[:, 1] -= X[1]
@@ -178,7 +184,7 @@ def simulate_transport(path: Path, temperatures, config: PhysicsConfig = DEFAULT
                              ("zx", float(zx)), ("zy", float(zy))):
                 trace[key].append(val)
 
-    X_end, _, _ = path.state(path.duration, pitch)
+    X_end, _, _ = path.state(path.duration, pitch, angle)
     rel = r.copy()
     rel[:, 0] -= X_end[0]
     rel[:, 1] -= X_end[1]

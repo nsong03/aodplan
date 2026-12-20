@@ -3,7 +3,7 @@
 A planner decides *which* atoms move where. A scheduler decides *how*: the path the
 tweezers take (see `physics.trajectory`) and how long the move lasts. Faster is
 better for the clock but worse for the atoms, so the default scheduler picks the
-shortest duration whose transport survival meets a target.
+duration with the lowest expected cost on the move's measured survival curve.
 """
 
 from __future__ import annotations
@@ -69,79 +69,96 @@ class TimeLawScheduler(Scheduler):
 
 @dataclass
 class SurvivalScheduler(Scheduler):
-    """The shortest duration whose transport survival reaches `target`.
+    """Durations from the measured survival curve of each kind of move.
 
-    For each motion class (path kind, shift) it searches a duration grid, probing
-    survival at `reference_temperature` with a small Monte Carlo, and remembers the
-    answer. Among the allowed path kinds it takes the fastest.
+    For each motion class (path kind, shift) and temperature bin it measures, once,
+    the transport survival S(T) on a grid of durations T with a Monte Carlo, and
+    caches the curve. A move is then given
 
-    target                : transport survival to reach (handoffs not included).
-    reference_temperature : temperature at which survival is judged (K); default
-                            twice the loading temperature, since atoms warm up.
-    kinds                 : path kinds to consider ("L", "straight").
-    probe_atoms           : Monte Carlo atoms per probe.
-    cache_file            : optional JSON file remembering the fastest durations
-                            between runs (one per physics configuration and target).
-    kernels               : unused; kept for compatibility.
+    * rule "cost" (default): the duration that minimises the expected cost
+      T + n_carried x loss_cost x (1 - S(T)), where loss_cost is the time a lost atom
+      is worth (default 10 ms, the grading's cost of a defect). This is robust to
+      survival curves that level off below any fixed target, as long moves through
+      a lattice do.
+    * rule "target": the shortest duration with S >= target at that duration and the
+      next one on the grid.
 
-    When the temperatures of the carried atoms are known, survival is judged at the
-    hottest carried atom's temperature, rounded up to a bin (the reference
-    temperature times 1, 2, 4, 8, ...), so hot atoms get slower moves.
+    Among the allowed path kinds it takes the cheaper, and it never uses a straight
+    path that would capture a static atom.
+
+    reference_temperature : temperature at which survival is measured (K); default
+                            twice the loading temperature. When the carried atoms'
+                            temperatures are known, the hottest one's bin is used
+                            instead (the reference times 1, 2, 4, ...).
+    probe_atoms           : Monte Carlo atoms per point of a survival curve.
+    refine_atoms          : atoms at the points that decide a choice (the chosen
+                            duration and the one before it): the chosen point is
+                            then known to about 1 / refine_atoms.
+    t_min, t_max, n_grid  : the duration grid (geometric).
+    cache_file            : JSON file keeping the curves between runs; by default
+                            under AODPLAN_KERNEL_DIR when that is set.
     """
 
     config: PhysicsConfig = DEFAULT_CONFIG
+    rule: str = "cost"
+    loss_cost: float = 10e-3
     target: float = 0.999
     reference_temperature: float | None = None
     kinds: tuple[str, ...] = ("L", "straight")
-    probe_atoms: int = 64
-    t_min: float = 20e-6
-    t_max: float = 3e-3
+    probe_atoms: int = 96
+    refine_atoms: int = 384
+    t_min: float = 40e-6
+    t_max: float = 1.2e-3
+    n_grid: int = 14
     cache_file: str | None = None
     kernels: KernelCache | None = field(default=None, repr=False)
-    _best: dict = field(default_factory=dict, repr=False)
+    _curves: dict = field(default_factory=dict, repr=False)
 
     def __post_init__(self):
         import json
         import os
 
+        if self.rule not in ("cost", "target"):
+            raise ValueError("rule must be 'cost' or 'target'")
         if self.cache_file is None and os.environ.get("AODPLAN_KERNEL_DIR"):
             self.cache_file = os.path.join(
                 os.environ["AODPLAN_KERNEL_DIR"],
-                f"schedule_v{MODEL_VERSION}_{self.config.key()}_{self.target}_{self._ref():.2e}.json")
+                f"curves_v{MODEL_VERSION}_{self.config.key()}_{self._ref():.2e}"
+                f"_{self.probe_atoms}_{self.refine_atoms}_{self.n_grid}.json")
         if self.cache_file and os.path.exists(self.cache_file):
             with open(self.cache_file) as f:
-                for k, (t, ok) in json.load(f).items():
-                    parts = k.split(",")
-                    key = ((parts[0], int(parts[1]), int(parts[2]))
-                           + tuple(float(x) for x in parts[3:]))
-                    self._best[key] = (float(t), bool(ok))
+                for k, v in json.load(f).items():
+                    kind, dr, dc, tb = k.split(",")
+                    self._curves[(kind, int(dr), int(dc), float(tb))] = np.array(v, float)
 
     def save(self) -> None:
-        """Write the remembered durations to `cache_file`."""
+        """Write the survival curves to `cache_file`."""
         import json
         import os
 
         if not self.cache_file:
             return
         os.makedirs(os.path.dirname(os.path.abspath(self.cache_file)), exist_ok=True)
-        tmp = self.cache_file + ".tmp"
+        data = {}
+        if os.path.exists(self.cache_file):          # keep what other processes added
+            try:
+                with open(self.cache_file) as f:
+                    data = json.load(f)
+            except (OSError, ValueError):
+                data = {}
+        data.update({",".join(str(x) for x in k): v.tolist() for k, v in self._curves.items()})
+        tmp = f"{self.cache_file}.{os.getpid()}.tmp"
         with open(tmp, "w") as f:
-            json.dump({",".join(str(x) for x in k): v for k, v in self._best.items()}, f)
+            json.dump(data, f)
         os.replace(tmp, self.cache_file)
 
     def _ref(self) -> float:
         return self.reference_temperature or 2 * self.config.losses.initial_temperature
 
-    def _grid(self) -> np.ndarray:
-        g = [self.t_min]
-        while g[-1] < self.t_max:
-            g.append(quantize_duration(g[-1] * 1.12 + 5e-6))
-        return np.array(g)
-
-    def _survives(self, kind, dr, dc, T, temp) -> bool:
-        k = build_kernel(kind, dr, dc, T, self.config, n_atoms=self.probe_atoms,
-                         temps=[temp], seed=1)
-        return k.survival[0] >= self.target
+    def grid(self) -> np.ndarray:
+        """The durations at which survival curves are measured."""
+        g = np.geomspace(self.t_min, self.t_max, self.n_grid)
+        return np.array([quantize_duration(t) for t in g])
 
     def _bin(self, temp) -> float:
         ref = self._ref()
@@ -149,33 +166,66 @@ class SurvivalScheduler(Scheduler):
             return ref
         return ref * 2.0 ** int(np.ceil(np.log2(temp / ref)))
 
-    def fastest(self, kind: str, dr: int, dc: int, temp: float | None = None) -> float:
-        """Shortest duration on the grid meeting the target (t_max if none does) for
-        atoms at `temp` (default: the reference temperature)."""
+    def curve(self, kind: str, dr: int, dc: int, temp: float | None = None) -> np.ndarray:
+        """Survival at each duration of `grid()` for atoms at `temp` (binned)."""
+        dr, dc = canonical_shift(dr, dc)
         tb = self._bin(temp)
-        hot = (round(tb * 1e6, 3),) if tb != self._ref() else ()
-        key = (kind, *canonical_shift(dr, dc)) + hot
-        if key not in self._best:
-            grid = self._grid()
-            lo, hi = 0, len(grid) - 1
-            if tb != self._ref():   # never faster than for colder atoms
-                lo = int(np.searchsorted(grid, self.fastest(kind, dr, dc) - 1e-12))
-            if not self._survives(kind, key[1], key[2], grid[hi], tb):
-                self._best[key] = (grid[hi], False)
-            else:
-                while lo < hi:  # first grid duration that survives
-                    mid = (lo + hi) // 2
-                    if self._survives(kind, key[1], key[2], grid[mid], tb):
-                        hi = mid
-                    else:
-                        lo = mid + 1
-                self._best[key] = (grid[lo], True)
-            if self.cache_file:
-                self.save()
-        return self._best[key][0]
+        key = (kind, dr, dc, round(tb * 1e6, 3))
+        if key not in self._curves:
+            surv = [self._probe(kind, dr, dc, T, tb, self.probe_atoms, 1) for T in self.grid()]
+            self._curves[key] = np.array([surv, [self.probe_atoms] * len(surv)], float)
+            self.save()
+        return self._curves[key][0]
+
+    def _probe(self, kind, dr, dc, T, tb, n, seed) -> float:
+        return float(build_kernel(kind, dr, dc, T, self.config, n_atoms=n, temps=[tb],
+                                  seed=seed).survival[0])
+
+    def _refine(self, kind, dr, dc, temp, j) -> None:
+        """Add Monte Carlo atoms at grid point j, up to refine_atoms in all."""
+        dr, dc = canonical_shift(dr, dc)
+        tb = self._bin(temp)
+        S, n = self._curves[(kind, dr, dc, round(tb * 1e6, 3))]
+        extra = int(self.refine_atoms - n[j])
+        if extra <= 0:
+            return
+        s_new = self._probe(kind, dr, dc, self.grid()[j], tb, extra, 2 + int(n[j]))
+        S[j] = (S[j] * n[j] + s_new * extra) / (n[j] + extra)
+        n[j] += extra
+        self.save()
+
+    def choose(self, kind: str, dr: int, dc: int, temp: float | None = None,
+               n_carried: int = 1) -> tuple[float, float]:
+        """(duration, expected cost in seconds) for this move."""
+        g = self.grid()
+        for _ in range(len(g)):
+            S = self.curve(kind, dr, dc, temp)
+            i = self._pick(g, S, n_carried)
+            dr_, dc_ = canonical_shift(dr, dc)
+            n = self._curves[(kind, dr_, dc_, round(self._bin(temp) * 1e6, 3))][1]
+            todo = [j for j in (i - 1, i) if j >= 0 and n[j] < self.refine_atoms and S[j] >= 0.5]
+            if not todo:
+                break
+            for j in todo:
+                self._refine(kind, dr, dc, temp, j)
+        S = self.curve(kind, dr, dc, temp)
+        i = self._pick(g, S, n_carried)
+        return float(g[i]), float(g[i] + n_carried * self.loss_cost * (1 - S[i]))
+
+    def _pick(self, g, S, n_carried) -> int:
+        if self.rule == "cost":
+            return int(np.argmin(g + n_carried * self.loss_cost * (1 - S)))
+        ok = (S >= self.target) & (np.append(S[1:], S[-1]) >= self.target)
+        return int(np.argmax(ok)) if ok.any() else int(np.argmax(S))
+
+    def fastest(self, kind: str, dr: int, dc: int, temp: float | None = None) -> float:
+        """The duration chosen for one atom at `temp`."""
+        return self.choose(kind, dr, dc, temp)[0]
 
     def schedule(self, move, occ=None, temps=None):
-        hottest = None
+        hottest, n = None, move.M * move.N
+        if occ is not None:
+            n = max(1, int(occ[move.r0:move.r0 + move.M, move.c0:move.c0 + move.N].sum()))
         if temps is not None:
             window = temps[move.r0:move.r0 + move.M, move.c0:move.c0 + move.N]
             if np.isfinite(window).any():
@@ -183,8 +233,9 @@ class SurvivalScheduler(Scheduler):
         kinds = self.kinds if (move.dr and move.dc) else self.kinds[:1]
         if occ is not None and len(kinds) > 1:
             kinds = tuple(k for k in kinds if k == "L" or not self._captures(move, k, occ))
-        best = min(kinds, key=lambda k: (self.fastest(k, move.dr, move.dc, hottest), k != "L"))
-        return ScheduledMove(move, best, self.fastest(best, move.dr, move.dc, hottest))
+        options = {k: self.choose(k, move.dr, move.dc, hottest, n) for k in kinds}
+        best = min(options, key=lambda k: (options[k][1], k != "L"))
+        return ScheduledMove(move, best, options[best][0])
 
     def _captures(self, move, kind, occ) -> bool:
         """Would this path pass close enough to a static atom to capture it?"""

@@ -69,9 +69,10 @@ class Path:
     def length(self) -> float:
         return float(self.lengths.sum())
 
-    def state(self, t, pitch: float):
-        """Position, velocity and acceleration (each (..., 2) as (x, y) in SI units)
-        at times t. x follows columns and y follows rows."""
+    def state(self, t, pitch: float, angle: float = 0.0):
+        """Position, velocity and acceleration (each (..., 2) as (x, y) in SI units,
+        in the AOD frame) at times t. With angle 0, x follows columns and y rows;
+        `angle` (degrees) rotates the lattice relative to the AOD axes."""
         t = np.asarray(t, float)
         edges = np.concatenate([[0.0], np.cumsum(self.durations)])
         k = np.clip(np.searchsorted(edges, t, side="right") - 1, 0, len(self.durations) - 1)
@@ -83,8 +84,14 @@ class Path:
         pos_rc = p0 + d * s[..., None]
         vel_rc = d * (v / T)[..., None]
         acc_rc = d * (a / T**2)[..., None]
-        swap = [1, 0]
-        return pos_rc[..., swap] * pitch, vel_rc[..., swap] * pitch, acc_rc[..., swap] * pitch
+        th = np.deg2rad(angle)
+        cs, sn = np.cos(th), np.sin(th)
+
+        def xy(v):
+            r, c = v[..., 0], v[..., 1]
+            return np.stack([c * cs - r * sn, c * sn + r * cs], axis=-1) * pitch
+
+        return xy(pos_rc), xy(vel_rc), xy(acc_rc)
 
     def peak_speed(self, pitch: float) -> float:
         """Largest tweezer speed along the path (m/s)."""

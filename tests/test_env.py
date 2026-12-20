@@ -62,9 +62,34 @@ def test_too_fast_move_loses_the_atom(kernels):
     assert st.n_atoms == 0 and log.lost["transport"] == 1
 
 
-def test_survival_scheduler_is_monotone_in_distance():
-    s = SurvivalScheduler(LOSSLESS, probe_atoms=24, target=0.99)
-    assert s.fastest("L", 0, 2) <= s.fastest("L", 0, 6)
+def test_scheduler_picks_the_cheapest_duration():
+    s = SurvivalScheduler(LOSSLESS, probe_atoms=16, n_grid=6)
+    g = s.grid()
+    curve = np.array([0.0, 0.5, 0.98, 1.0, 1.0, 1.0])
+    s._curves[("L", 0, 3, round(s._ref() * 1e6, 3))] = np.array([curve, [10**6] * 6], float)
+    expected = g + 1 * s.loss_cost * (1 - curve)
+    assert s.fastest("L", 0, 3) == pytest.approx(g[int(np.argmin(expected))])
+    t = SurvivalScheduler(LOSSLESS, probe_atoms=16, n_grid=6, rule="target", target=0.99)
+    t._curves = s._curves
+    assert t.fastest("L", 0, 3) == pytest.approx(g[3])     # first of two passing points
+
+
+def test_longer_moves_take_longer():
+    s = SurvivalScheduler(LOSSLESS, probe_atoms=24, n_grid=10)
+    assert s.fastest("L", 0, 2) <= s.fastest("L", 0, 10)
+
+
+def test_rotated_lattice_moves_atoms_one_at_a_time():
+    from aodplan.env import realizable_moves
+    from aodplan.physics import Lattice
+
+    rot = LOSSLESS.replace(lattice=Lattice(angle=45.0))
+    occ = np.zeros((4, 6), bool)
+    occ[1, 1:4] = True
+    mv = RectMove(1, 1, 1, 3, 0, 2)
+    assert realizable_moves(mv, occ, LOSSLESS) == [mv]
+    singles = realizable_moves(mv, occ, rot)
+    assert [(m.r0, m.c0, m.M, m.N) for m in singles] == [(1, 3, 1, 1), (1, 2, 1, 1), (1, 1, 1, 1)]
 
 
 def test_episode_fills_a_small_target(kernels):

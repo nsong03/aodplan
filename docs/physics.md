@@ -33,8 +33,32 @@ tests. Tutorials 9 to 14 walk through everything here.
   with w_x(z) = w0 √(1 + ((z − Z_x)/z_R)²) and the same for y. Defaults: 87Rb,
   U0 = h·20 MHz (0.96 mK), w0 = 1.1 µm, z_R = πw0²/λ = 4.7 µm. Radial trap frequency
   88 kHz, axial 14.5 kHz.
-* **Crossed pair.** Moving one axis gives astigmatism plus defocus. Moving both
-  equally gives pure defocus along one diagonal and pure astigmatism along the other.
+* **Crossed pair of two AODs.** One AOD per axis, so each axis's focus follows its
+  own chirp: Z_x = s_x (λF²/v²) df_x/dt and Z_y = s_y (λF²/v²) df_y/dt, the
+  single-AOD case of Lu *et al.*'s Table I. Ramping one AOD gives astigmatism plus
+  half as much mean defocus. Ramping both at the same rate (a diagonal move) shifts
+  both foci together: the tweezer rises out of the plane with no astigmatism.
+  Ramping them in opposite directions gives pure astigmatism in the plane. Which
+  diagonal is the clean one depends on `AOD.lens_sign`. On long fast moves it is the
+  combination of defocus and astigmatism, as one ramped AOD makes, that loses atoms:
+  either part alone is survivable (Tutorial 11, using `simulate_transport(...,
+  lens=...)` to keep one part). `tests/test_physics.py`
+  checks the formula against the chirps of the compiled RF program.
+
+## Array orientation
+
+`Lattice(angle=θ)` turns the array by θ relative to the AODs: site (r, c) sits at
+x = (c cos θ − r sin θ)·pitch, y = (c sin θ + r cos θ)·pitch. At 45° a move along a
+lattice row ramps both AODs the same way (the clean diagonal) and a move along a
+column ramps them in opposite directions.
+
+A crossed pair makes a tweezer at every combination of an x tone and a y tone. Only
+when the array is aligned with the AODs (θ a multiple of 90°) is a lattice rectangle
+such a tone grid. In a rotated array the sites of a row of 4 have 4 different x and
+4 different y coordinates, so the tones make 16 tweezers, 12 of them unwanted
+(`MoveProgram.extra_tweezers`). The environment therefore splits every planned move
+into single-atom moves in a rotated array (`env.realizable_moves`), the atom
+furthest along the move first. Planners still plan in lattice coordinates.
 
 ## Transport simulation
 
@@ -42,7 +66,8 @@ Classical point atoms, integrated by velocity Verlet at 40 steps per radial peri
 The potential is the moving astigmatic tweezer plus the static traps of nearby
 lattice sites, which exist whether or not they hold an atom. Initial conditions are
 thermal (harmonic sampling, unbound draws rejected). An atom survives if it is
-bound to the tweezer at the end. Its temperature is E/(3k_B), with E measured from
+bound to the tweezer at the end and its energy is below the depth of the static trap
+it is set down in (half the tweezer's, by default). Its temperature is E/(3k_B), with E measured from
 the trap bottom. The static traps at the move's own start and end sites are left
 out; the handoffs there are their own loss channel.
 
@@ -85,12 +110,19 @@ under `AODPLAN_KERNEL_DIR`, on disk.
 
 ## Scheduling
 
-`SurvivalScheduler` gives each move the shortest duration on a geometric grid
-(20 µs to 3 ms) at which the transport survival reaches `target` (0.999). Survival
-is judged at the temperature of the hottest atom in the aperture, rounded up to a
-bin (30 µK × 1, 2, 4, …). It considers the L and straight paths and takes the faster,
-skipping a straight path that would capture a static atom.
-Results are cached per motion class, and on disk under `AODPLAN_KERNEL_DIR`.
+`SurvivalScheduler` measures, once per motion class (path kind, shift) and
+temperature bin, the transport survival S(T) on a geometric grid of durations (40 µs
+to 1.2 ms in 14 steps, 96 Monte Carlo atoms per point). Survival is measured at the
+temperature of the hottest atom in the aperture, rounded up to a bin (30 µK × 1, 2,
+4, …). With the default rule, `"cost"`, a move carrying n atoms gets the duration
+that minimises T + n × 10 ms × (1 − S(T)): the time plus the expected price of the
+lost atoms at the grading's cost of a defect. This is robust to survival curves that
+level off just below 1, as long moves through the lattice do, where a fixed target
+would pick a point by Monte Carlo noise. Rule `"target"` instead takes the shortest
+duration with S ≥ `target` there and at the next grid point. The scheduler considers
+the L and straight paths and takes the cheaper, skipping a straight path that would
+capture a static atom. Curves are cached in memory and, under `AODPLAN_KERNEL_DIR`,
+on disk (one JSON file per configuration, merged across processes).
 `TimeLawScheduler` reproduces the fast model's timing for comparison.
 
 ## Grading

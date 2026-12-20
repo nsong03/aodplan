@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..core.grid import Grid
-from ..core.moves import legalize
+from ..core.moves import RectMove, legalize
 from ..core.target import Target
 from ..physics.kernel import KernelCache
 from ..physics.nearpass import static_disturbance
@@ -35,7 +35,7 @@ from ..physics.params import DEFAULT_CONFIG, KB, PhysicsConfig
 from .scheduler import ScheduledMove, Scheduler, SurvivalScheduler
 
 __all__ = ["ArrayState", "MoveLog", "GradeWeights", "EpisodeResult", "Environment",
-           "execute_move"]
+           "execute_move", "realizable_moves"]
 
 LOSS_CAUSES = ("transfer", "transport", "capture", "collision", "eviction", "offgrid",
                "boiled", "vacuum", "imaging")
@@ -159,6 +159,24 @@ def execute_move(state: ArrayState, sm: ScheduledMove, kernels: KernelCache,
     p_vac = np.exp(-t_move / L.vacuum_lifetime)
     lost["vacuum"] += state.remove(state.occ & (rng.random(state.occ.shape) > p_vac))
     return MoveLog(sm, t_move, n_carried, delivered, lost)
+
+
+def realizable_moves(move: RectMove, occ: np.ndarray, config: PhysicsConfig) -> list:
+    """The moves the AODs can actually make for a planned rectangle move.
+
+    When the lattice is aligned with the AODs, a rectangle of sites is a tone grid
+    and the move is made as planned. In a rotated lattice (`Lattice.angle` not a
+    multiple of 90) the tones of a rectangle make extra tweezers on other sites
+    (`rf.MoveProgram.extra_tweezers`), so each atom is moved on its own, the one
+    furthest along the move first so that no atom lands on one still waiting.
+    """
+    if config.lattice.axis_aligned:
+        return [move]
+    win = occ[move.r0:move.r0 + move.M, move.c0:move.c0 + move.N]
+    sites = np.argwhere(win) + [move.r0, move.c0]
+    lead = sites @ np.array([move.dr, move.dc])
+    order = np.argsort(-lead, kind="stable")
+    return [RectMove(int(r), int(c), 1, 1, move.dr, move.dc) for r, c in sites[order]]
 
 
 @dataclass(frozen=True)
@@ -287,14 +305,15 @@ class Environment:
             moves = legalize(planner.solve(observed, target)
                              if hasattr(planner, "solve") else planner(observed, target))
             plan_t += time.perf_counter() - t0
-            for mv in moves:
-                sm = self.scheduler.schedule(mv, state.occ, state.temp)
-                log = execute_move(state, sm, self.kernels, self.config, rng)
-                lost.update(log.lost)
-                motion += log.time
-                n_moves += 1
-                if keep_logs:
-                    logs.append(log)
+            for planned in moves:
+                for mv in realizable_moves(planned, state.occ, self.config):
+                    sm = self.scheduler.schedule(mv, state.occ, state.temp)
+                    log = execute_move(state, sm, self.kernels, self.config, rng)
+                    lost.update(log.lost)
+                    motion += log.time
+                    n_moves += 1
+                    if keep_logs:
+                        logs.append(log)
             lost["imaging"] += self.image(state, rng)
             image_time += L.image_time
         in_target = state.occ & target.mask

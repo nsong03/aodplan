@@ -35,8 +35,8 @@ atoms ([docs/physics.md](docs/physics.md)):
 
 1. load the array at random and image it;
 2. plan with any planner;
-3. schedule each move's path and duration, from the shortest duration that meets a
-   survival target;
+3. schedule each move's path and duration, the one with the lowest expected cost on
+   that move's measured survival curve;
 4. compile RF tones, storing only frequencies and phases;
 5. simulate every carried atom in the moving, astigmatic tweezer (Monte Carlo
    kernels, cached), plus static-atom kicks, captures, collisions, handoffs and
@@ -79,17 +79,30 @@ w0 = 1.1 µm, F = 6.5 mm, v = 650 m/s.
 
 * **Chirps are lenses.** Each axis's focus shifts by (F/v) × tweezer speed: here
   10 µm per m/s, against a 4.7 µm Rayleigh range.
+* **A crossed pair of two AODs.** Ramping one AOD shifts only its own axis's focus:
+  astigmatism plus defocus. Ramping both at the same rate (a diagonal move) shifts
+  both foci together: the tweezer rises out of the plane a little, with no
+  astigmatism. Ramping them in opposite directions gives pure astigmatism.
 * **Reach diagonal targets diagonally.** Going to a site 30 µm away in both x and y,
-  driving both AODs at once keeps every atom in 125 µs. The L-path (one axis, then
-  the other) needs 250 µs.
-* **Defocus is the main heating.** At equal path length, the diagonal with pure
-  defocus heats the most and the in-plane, astigmatic diagonal the least. The atom
-  is dragged along the beam, where the trap is softest. Which diagonal is which
-  depends on the AOD orientation.
+  driving both AODs at once keeps every atom in 150 µs. The L-path (one axis, then
+  the other) needs 300 µs.
+* **Which is gentler depends on the distance.** At equal path length and duration,
+  long moves (60 µm and more) survive far better when both AODs are ramped: 120 µm
+  in 200 µs keeps every atom, against none when one AOD is ramped. One ramped AOD
+  makes defocus and astigmatism together, and it is the combination that loses
+  atoms; either part alone is survivable. Short fast moves lasting about one axial
+  trap period (70 µs) are the exception: there, dragging the atom along the beam
+  heats it, and the in-plane diagonal is gentler.
+* **Turn the array 45 degrees** (`Lattice(angle=45)`) and lattice rows run along the
+  clean diagonal. A 20-site move along a row in 250 µs then keeps 98% of the atoms,
+  against 44% in an aligned array. The catch: a lattice rectangle is no longer a
+  tone grid (a row of 4 atoms needs 16 tweezers), so atoms move one at a time.
+  Planners that move few atoms at a time gain 1.4 to 2.8 ms of motion per shot;
+  those built on wide parallel moves lose.
 * **Straight paths need shallow static traps.** Clean diagonal lanes pass 1.06 µm
   from sites. Static traps as deep as the moving tweezer pull atoms out of them.
-* **The physical speed limit** is 1.4 to 1.7 times slower than the fast model's time
-  law, and moving faster loses atoms and forces extra rounds.
+* **The physical speed limit** is two and a half to almost four times slower than
+  the fast model's time law, and moving faster loses atoms and forces extra rounds.
 
 ## Planners
 
@@ -110,16 +123,17 @@ Sources: [docs/planners.md](docs/planners.md).
 Under the physics referee: mean cost in ms (time plus 10 ms per defect), 10 paired
 shots per task.
 
-| Planner | Square 14 x 14, 8 x 8 target | Storage zone 12 x 24, 5-row target |
-|---|---:|---:|
-| `li2025_ppm` | **25.0** | 56.1 |
-| `net_fly` | 34.6 | **39.6** |
-| `cnn_policy` | 37.1 | 42.9 |
-| `assignment` | 41.4 | 61.4 |
-| `rect_fly_hybrid` | 44.1 | 58.1 |
+| Planner | Square 14 x 14, 8 x 8 target | Storage zone 12 x 24, 5-row target | Same zone, array at 45° |
+|---|---:|---:|---:|
+| `li2025_ppm` | **25.7** | 44.1 | 45.3 |
+| `net_fly` | 32.7 | 40.2 | 46.9 |
+| `cnn_policy` | 34.4 | **39.5** | **41.1** |
+| `assignment` | 33.2 | 42.5 | 44.1 |
+| `rect_fly_hybrid` | 38.5 | 47.9 | 69.0 |
 
 Images dominate the clock on arrays this small, so planners that lose fewer atoms,
-and need fewer feedback rounds, win. The CNN policy stays within 8% of `net_fly`.
+and need fewer feedback rounds, win. The CNN policy stays within 5% of `net_fly`
+on the aligned tasks; differences of a few ms are within the noise of 10 shots.
 Under the fast model `net_fly` is the cheapest on every shot of the full-size tasks.
 Full tables and caveats: [docs/results.md](docs/results.md).
 

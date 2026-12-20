@@ -91,11 +91,18 @@ class AxisProgram:
 
 @dataclass
 class MoveProgram:
-    """Both axes of one move. `cols` drives the column (x) AOD, `rows` the row (y)."""
+    """Both axes of one move. `cols` drives the column (x) AOD, `rows` the row (y).
+
+    extra_tweezers : tweezers the tone grid makes beyond the ones the move asked for.
+                     Zero when the lattice is aligned with the AODs. In a rotated
+                     lattice a row of N sites needs N tones on each axis, and their
+                     product is N x N tweezers.
+    """
 
     cols: AxisProgram
     rows: AxisProgram
     duration: float
+    extra_tweezers: int = 0
 
     @property
     def n_numbers(self) -> int:
@@ -133,18 +140,28 @@ class WaveformProgram:
 
 def compile_move(move, path: Path, config: PhysicsConfig = DEFAULT_CONFIG,
                  phase_rule: str = "schroeder") -> MoveProgram:
-    """RF program of one rectangle move executed along `path`."""
-    df = hz_per_site(config)
+    """RF program of one rectangle move executed along `path`.
+
+    Each tweezer of the aperture needs a tone at its x frequency on the column AOD
+    and one at its y frequency on the row AOD; the AODs make every combination.
+    """
+    hz_per_m = 1.0 / config.aod.meters_per_hz(config.tweezer.wavelength)
     fc0, fr0 = config.aod.center_frequency
-    cols = np.arange(move.c0, move.c0 + move.N)
-    rows = np.arange(move.r0, move.r0 + move.M)
+    ii, jj = np.mgrid[0:move.M, 0:move.N]
+    sites = np.stack([move.r0 + ii.ravel(), move.c0 + jj.ravel()], 1)
+    xy = config.lattice.to_xy(sites)
+    xs = np.unique(np.round(xy[:, 0], 12))
+    ys = np.unique(np.round(xy[:, 1], 12))
+    way = config.lattice.to_xy(path.waypoints)
+    way = way - way[0]
     axes = []
-    for idx, base0, wp in ((cols, fc0, path.waypoints[:, 1]), (rows, fr0, path.waypoints[:, 0])):
-        axes.append(AxisProgram(base=base0 + idx * df,
-                                phase=tone_phases(len(idx), phase_rule),
-                                offsets=wp * df,
+    for pos, base0, wp in ((xs, fc0, way[:, 0]), (ys, fr0, way[:, 1])):
+        axes.append(AxisProgram(base=base0 + pos * hz_per_m,
+                                phase=tone_phases(len(pos), phase_rule),
+                                offsets=wp * hz_per_m,
                                 durations=path.durations.copy()))
-    return MoveProgram(axes[0], axes[1], path.duration)
+    extra = len(xs) * len(ys) - len(sites)
+    return MoveProgram(axes[0], axes[1], path.duration, extra)
 
 
 def compile_plan(scheduled, config: PhysicsConfig = DEFAULT_CONFIG,

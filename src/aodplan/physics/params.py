@@ -107,6 +107,11 @@ class Lattice:
     """The static trap array (for example made by an SLM).
 
     pitch     : site spacing (m).
+    angle     : orientation of the lattice rows relative to the column AOD's axis,
+                in degrees. 0: rows run along x, so moving along a row drives one
+                AOD. 45: rows run along the AOD diagonal, so moving along a row
+                ramps both AODs together (defocus without astigmatism), and moving
+                along a column ramps them in opposite directions.
     trap      : the static traps. By default half as deep as the moving tweezers
                 (h x 10 MHz): the moving tweezer is usually made deeper so that the
                 atom follows it. Static traps as deep as the tweezer pull carried
@@ -115,6 +120,22 @@ class Lattice:
 
     pitch: float = 3e-6
     trap: Tweezer = field(default_factory=lambda: Tweezer(depth_hz=10e6))
+    angle: float = 0.0
+
+    def to_xy(self, rc) -> np.ndarray:
+        """Lattice (row, col) offsets, in sites, to physical (x, y) in meters in the
+        AOD frame (x along the column AOD, y along the row AOD)."""
+        rc = np.asarray(rc, dtype=float)
+        th = np.deg2rad(self.angle)
+        r, c = rc[..., 0], rc[..., 1]
+        x = c * np.cos(th) - r * np.sin(th)
+        y = c * np.sin(th) + r * np.cos(th)
+        return np.stack([x, y], axis=-1) * self.pitch
+
+    @property
+    def axis_aligned(self) -> bool:
+        """True when the lattice rows and columns run along the AOD axes."""
+        return abs((self.angle + 45.0) % 90.0 - 45.0) < 1e-9
 
 
 @dataclass(frozen=True)
@@ -183,9 +204,8 @@ class PhysicsConfig:
         return self.species.mass
 
     def site_to_meters(self, rc) -> np.ndarray:
-        """Lattice (row, col) to physical (x, y) = (col, row) * pitch."""
-        rc = np.asarray(rc, dtype=float)
-        return np.stack([rc[..., 1], rc[..., 0]], axis=-1) * self.lattice.pitch
+        """Lattice (row, col) to physical (x, y) in the AOD frame (meters)."""
+        return self.lattice.to_xy(rc)
 
     def key(self) -> str:
         """A short stable hash of the configuration (for caches)."""

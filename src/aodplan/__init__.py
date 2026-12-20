@@ -59,7 +59,7 @@ from .simulator import MoveRecord, Result, Simulator, simulate
 register_planner("cnn", kind="line")(_CNNPlanner)
 register_planner("cnn_policy", kind="rect")(_CNNPolicyPlanner)
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 __all__ = [
     "Grid", "Target", "Axis", "RectMove", "LineMove", "legalize", "split_to_blocks",

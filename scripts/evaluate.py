@@ -5,7 +5,7 @@
         --task square --size 16 --side 10 --shots 200 --workers 32 --out results/eval.csv
 
 The kernel directory is shared by all workers and runs, so transport kernels and
-scheduled durations are computed once.
+survival curves are computed once.
 """
 
 from __future__ import annotations
@@ -30,7 +30,12 @@ def main():
     p.add_argument("--load", type=float, default=0.6)
     p.add_argument("--shots", type=int, default=20)
     p.add_argument("--rounds", type=int, default=3)
-    p.add_argument("--target", type=float, default=0.999, help="scheduler survival target")
+    p.add_argument("--angle", type=float, default=0.0,
+                   help="lattice orientation relative to the AODs (degrees)")
+    p.add_argument("--rule", choices=["cost", "target"], default="cost",
+                   help="scheduler rule: minimise expected cost, or reach --target")
+    p.add_argument("--target", type=float, default=0.999, help="survival target for --rule target")
+    p.add_argument("--loss-cost", type=float, default=10e-3, help="seconds a lost atom is worth")
     p.add_argument("--workers", type=int, default=None)
     p.add_argument("--out", default=None)
     a = p.parse_args()
@@ -45,8 +50,13 @@ def main():
     else:
         rows, cols = (a.size + a.size)[:2]
         task = Task.storage_zone(rows=rows, cols=cols, block_rows=a.rows, load_p=a.load)
-    bench = PhysicsBenchmark(planners, task, n_shots=a.shots, rounds=a.rounds,
-                             scheduler_kwargs={"target": a.target}, n_workers=a.workers)
+    from aodplan.physics import DEFAULT_CONFIG, Lattice
+
+    config = DEFAULT_CONFIG.replace(lattice=Lattice(angle=a.angle))
+    bench = PhysicsBenchmark(planners, task, n_shots=a.shots, rounds=a.rounds, config=config,
+                             scheduler_kwargs={"rule": a.rule, "target": a.target,
+                                               "loss_cost": a.loss_cost},
+                             n_workers=a.workers)
     table = bench.run(progress=True)
     if a.out:
         table.to_csv(a.out, index=False)

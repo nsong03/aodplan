@@ -5,8 +5,8 @@ Like the fast-model `Benchmark`, every planner plays the same random loadings
 losses, feedback rounds. Results are one row per planner and shot.
 
 For large runs set the environment variable AODPLAN_KERNEL_DIR to a shared
-directory: transport kernels and scheduled durations are then computed once and
-reused by every worker and every later run.
+directory: transport kernels and the scheduler's survival curves are then computed
+once and reused by every worker and every later run.
 """
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ class PhysicsBenchmark:
     n_shots          : shots per planner.
     config           : physics parameters.
     rounds           : feedback rounds per shot.
-    scheduler_kwargs : passed to `SurvivalScheduler` (for example target=0.999).
+    scheduler_kwargs : passed to `SurvivalScheduler` (for example loss_cost=20e-3).
     n_workers        : processes (None: run inline).
     """
 

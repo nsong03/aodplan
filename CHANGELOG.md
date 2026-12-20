@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.1.0 (2026-12-20)
+
+Rotated arrays and a sturdier scheduler.
+
+- `Lattice(angle=...)`: the array can be turned relative to the AODs. Physics, RF
+  compilation and the environment work in the AOD frame. In a rotated array a
+  lattice rectangle is not a tone grid (`MoveProgram.extra_tweezers` counts the
+  unwanted tweezers), so `env.realizable_moves` splits planned moves into
+  single-atom moves. `scripts/evaluate.py --angle 45` benchmarks a rotated array.
+- `SurvivalScheduler` measures each motion class's survival curve on a duration grid
+  and picks the duration with the lowest expected cost (time plus 10 ms per expected
+  lost atom; `rule="target"` keeps a fixed survival target). The points that decide
+  a choice get 384 Monte Carlo atoms. The old search judged a fixed 0.999 target
+  with 48 to 64 atoms, so it was noisy and not monotonic.
+- `simulate_transport(..., lens=f)` maps the chirp focal shifts before they act,
+  for experiments such as keeping only the defocus or only the astigmatism.
+- Tests of the two-AOD lens formula against the compiled RF chirps, of rotated row
+  moves (no astigmatism), of tone grids and of move splitting.
+- Corrected the crossed-AOD conclusions (README, Tutorials 11 and 15): ramping both
+  AODs wins for long moves, because a single ramped AOD combines defocus and
+  astigmatism and the combination is what loses atoms; dragging the atom along the
+  beam only dominates for short moves lasting about one axial trap period.
+- Tutorial 15: a diagonal array.
+
 ## 2.0.0 (2026-12-19)
 
 The physics referee: algorithms are graded by simulating what happens to the atoms.
