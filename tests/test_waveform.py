@@ -44,9 +44,9 @@ def test_row_aperture_ghosts_stay_on_its_row():
 
 
 def test_pattern_moves_with_the_aperture():
-    a = wf.tweezer_pattern(0, 0, 3, 4).ghosts(1e-6)
-    b = wf.tweezer_pattern(7, 11, 3, 4).ghosts(1e-6)
-    assert [(r + 7, c + 11, i) for r, c, i in a] == pytest.approx(b)
+    a = np.array(wf.tweezer_pattern(0, 0, 3, 4).ghosts(1e-6))
+    b = np.array(wf.tweezer_pattern(7, 11, 3, 4).ghosts(1e-6))
+    np.testing.assert_allclose(a + [7, 11, 0], b)
 
 
 def test_half_site_tones_put_ghosts_between_sites():
