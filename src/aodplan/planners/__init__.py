@@ -55,7 +55,7 @@ from .parallel_sweep import parallel_sweep_solve_batched as _parallel_sweep
 from .psca import psca_solve_batched as _psca
 from .rect_fly import rect_fly_fast, rect_fly_hybrid
 
-__all__ = ["Planner", "FunctionPlanner", "register_planner", "get_planner",
+__all__ = ["PUBLISHED", "Planner", "FunctionPlanner", "register_planner", "get_planner",
            "available_planners", "planner_info", "parse_spec", "check_planner", "net_fly",
            "flow_fly",
            "rect_fly_hybrid", "rect_fly_fast"]
@@ -127,3 +127,10 @@ _BUILTIN = [
 
 for _name, _fn, _kind, _desc in _BUILTIN:
     register_planner(_name, kind=_kind, description=_desc)(_fn)
+
+#: The published algorithms reimplemented in 2.5. Each is designed for its own
+#: paper's scenario (``aodplan.scenarios``, Tutorial 21), and some handle only
+#: that kind of target.
+PUBLISHED = tuple(n for n, fn, _, _ in _BUILTIN
+                  if fn.__module__.rsplit(".", 1)[-1]
+                  in ("single_tweezer", "multi_tweezer", "atommovr_adapter"))

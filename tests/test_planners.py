@@ -72,10 +72,14 @@ def test_net_fly_is_deterministic(case):
 # Every registered planner, including ones added later, except those that only
 # handle other targets: square targets (PCFA, PCA) and 1D chains (Endres et al.).
 SQUARE_ONLY = {"zhang2025_pcfa", "zhu2024_pca", "endres2016"}
+# These run atommovr's own code, an optional dependency.
+NEEDS_ATOMMOVR = {"vala2005_bc", "harle2026_genbalance"}
 
 
 @pytest.mark.parametrize("name", [n for n in available_planners() if n not in SQUARE_ONLY])
 def test_every_planner_fills_a_storage_zone(name):
+    if name in NEEDS_ATOMMOVR:
+        pytest.importorskip("atommovr")
     grid = Grid.random(14, 36, p=0.55, seed=11)
     target = Target.block(grid.shape, 6, 36, anchor="bottom")
     moves = get_planner(name).solve(grid, target)

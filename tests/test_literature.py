@@ -131,6 +131,14 @@ def test_scenarios_name_registered_planners():
             assert s.small.target.n_required < s.task.target.n_required
 
 
+def test_published_planners_each_have_a_scenario():
+    from aodplan import available_planners
+    from aodplan.planners import PUBLISHED
+    assert len(PUBLISHED) == 19 and set(PUBLISHED) <= set(available_planners())
+    designed = {p for sc in SCENARIOS.values() for p in sc.planners}
+    assert set(PUBLISHED) <= designed
+
+
 def test_atommovr_adapter_drops_empty_tweezers():
     from aodplan.planners.atommovr_adapter import rounds_to_parallel
 

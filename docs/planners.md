@@ -36,7 +36,8 @@ each paper's hardware, so cite them as "-style".
 
 Nineteen more published rearrangement algorithms, each reimplemented from its
 paper and benchmarked on the scenario that paper designed it for
-(`aodplan.scenarios`, results in [literature.md](literature.md)). Single-tweezer
+(`aodplan.scenarios`, results in [literature.md](literature.md));
+`aodplan.planners.PUBLISHED` names them. Single-tweezer
 planners emit 1x1 moves; multi-tweezer planners emit one `ParallelMove` per AOD
 operation as the paper counts it, which `legalize` splits into this package's
 rigid rectangles. Where a paper leaves a rule open, the docstring says which

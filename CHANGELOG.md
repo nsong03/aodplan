@@ -15,7 +15,8 @@ its paper designed it for.
   `sturm2026`, `harle2026_parhungarian`, `harle2026_parlbap`; and, through the
   authors' own atommovr code (optional; install it from
   github.com/bernienlab/atommovr), `vala2005_bc`
-  (Balance & Compact) and `harle2026_genbalance`.
+  (Balance & Compact) and `harle2026_genbalance`. `aodplan.planners.PUBLISHED`
+  names all nineteen.
 - `ParallelMove`: one AOD operation as a paper counts it (every atom to its own
   destination at once). `legalize` splits it into rigid rectangles in a safe order
   (`split_parallel`); the benchmark records the paper's operation count as
