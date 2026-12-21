@@ -201,7 +201,7 @@ What the table says:
 * **What separates planners is loss.** The three earlier ports whose line moves
   legalize into hundreds of rigid moves fail: QRM-style `compression` (454 moves,
   35 atoms lost per shot, no shot filled), `wang2023_tetris` (490 moves, none
-  filled) and `psca` (111 moves, one shot in six filled).
+  filled) and `psca` (110 moves, one shot in six filled).
 * **Of the 2.5 reimplementations, most fill every played shot**; those that miss
   some are the ones with the most moves or carried atoms: ATLAS and `ebadi2021`
   (four of six), Balance & Compact (four of six), red-rec, bird and PCA (five of
