@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aodplan"
-version = "2.3.0"
+version = "2.4.0"
 description = "A test bench for atom-rearrangement algorithms with crossed AODs, graded by simulated physics"
 readme = "README.md"
 requires-python = ">=3.10"

@@ -50,8 +50,11 @@ the machine holds about 6,000 atoms on 10,000 sites.
 4. **Refill**: the planner returns `GridMove`s. Each band runs its moves one after the
    other within `refill_window`; moves that stay in the loading zone and the reservoir
    may instead use the next round's time (`background`), when the AODs are idle and
-   the moves pass over no qubit. Moves that do not fit are skipped; moves that would
-   lift a live qubit or leave their band are refused.
+   the moves pass over no qubit. Moves that do not fit are skipped. Moves are refused
+   if they would lift a live qubit, leave their band, or set an atom down on an empty
+   site inside a patch: those sites are reserved for the data atoms of a gate
+   partner, and an atom parked there would sit inside the Rydberg blockade range of
+   the qubits around it. Atoms may cross patches in transit and land on holes.
 5. **Reload** of the loading zone.
 
 ### Moves
@@ -197,12 +200,29 @@ loss.
 | `refill_nearest` | each hole, data first, from the nearest spare in its band, one atom per move |
 | `refill_lines` | straight tone-grid moves that fill several holes in a row or column, the most holes per second first; single moves for the rest |
 | `staged` | `refill_lines`, then restocks the lanes from the reservoir and moves atoms down through the reservoir with the time left and during the round |
+| `relay` | refills as a multiple-choice knapsack over each band's window (holes valued by the drop in their patch's logical error, a few candidate spares each, lines of holes as one move); restocks the most valuable spare sites with collision-free column shifts and lane-row fills; moves atoms down the reservoir during the round |
 
 Write your own as a function `plan(view, **params) -> list[GridMove]` or a subclass
 of `OperationalPlanner`, and run it by spec: `"my_ops.py:my_plan(k=3)"`. The `OpView`
 gives the believed occupancy, the detected holes (data first), the layout, the
 parameters, the durations and the window; `Budget(view)` keeps track of each band's
 time. Tutorial 19 writes one.
+
+## Bounds
+
+What no planner can beat on this machine (Tutorial 20):
+
+* **Refill work.** With every spare site stocked, the fastest refill of a qubit is
+  the shortest move from any spare site in its band: 0.13 ms next to a lane, up to
+  0.41 ms in the middle of a patch, 0.27 ms on average. Weighted by loss rates, each
+  band faces about 1.2 holes and 0.33 ms of refill work per round. Below a window of
+  about 0.33 ms no planner that fills one hole per move keeps up, even with free
+  restocking.
+* **Error.** If every hole were refilled before the next round, the expected
+  failures would be those of the physical error plus idling (window and gates):
+  0.396 at 1 ms, 0.355 at 0.75 ms, 0.324 at 0.55 ms, 0.317 at 0.5 ms. This leaves
+  out data atoms lost in gates, which every planner pays, so it is a strict bound.
+  The matching time to a correct answer is 10.4, 8.7, 7.5 and 7.2 minutes.
 
 ## Running the benchmark
 
@@ -223,6 +243,8 @@ Tasks (`ops.OPERATIONAL_TASKS`):
   (the first 200 are warmup);
 * `shor15_fast`: the same with a 0.75 ms window, so shorter rounds if the planner
   keeps up;
+* `shor15_tight`: a 0.55 ms window, where only a planner that packs refills and
+  restocks cheaply keeps up;
 * `shor15_today`: today's machine, 400 rounds, for reference: losses outpace any
   refill, and the error is too high for d = 11.
 

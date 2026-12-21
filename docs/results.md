@@ -235,48 +235,89 @@ seeds 0-7: every planner sees the same losses on a shot.
 
 ```
 python scripts/operate.py --planners refill_nearest refill_lines staged \
-    examples/my_ops.py:nearest_then_gravity --task shor15 --shots 8 --workers 2 --baseline staged
+    examples/my_ops.py:nearest_then_gravity relay --task shor15 --shots 8 --workers 2 --baseline staged
 python scripts/operate.py ... --task shor15_fast
+python scripts/operate.py ... --task shor15_tight
 ```
+
+The floor is what a planner would reach if every hole were refilled before the
+next round started (docs/operation.md, Bounds); it leaves out data atoms lost in
+gates, which every planner pays, so no planner can reach it.
 
 `shor15`, 1 ms refill window per band (rounds of 2.06 ms; 7.0 min of wall-clock time
 for the algorithm):
 
 | Planner | failures per run | paired diff vs `staged` | success | time to a correct answer (min) | holes open (data + ancilla) | moves per round | fewest spares |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `staged` | **0.405** | | **0.667** | **10.4** | 0.007 + 0.21 | 39.0 | 3,395 |
+| `relay` | **0.404** | -0.0005 ± 0.0002 | **0.667** | **10.43** | 0.027 + 0.14 | 32.1 | 3,498 |
+| `staged` | 0.405 | | 0.667 | 10.44 | 0.007 + 0.21 | 39.0 | 3,395 |
 | `nearest_then_gravity` | 0.453 | +0.049 ± 0.003 | 0.635 | 11.0 | 0.065 + 1.38 | 40.0 | 2,604 |
 | `refill_lines` | 0.524 | +0.119 ± 0.007 | 0.592 | 11.8 | 0.163 + 2.56 | 4.9 | 1,054 |
 | `refill_nearest` | 0.630 | +0.225 ± 0.085 | 0.533 | 13.5 | 0.139 + 2.86 | 5.0 | 1,030 |
+| floor | 0.396 | | 0.673 | 10.35 | 0 | | |
 
 `shor15_fast`, 0.75 ms window (rounds of 1.81 ms; 6.1 min for the algorithm):
 
+| Planner | failures per run | paired diff vs `staged` | success | time to a correct answer (min) | holes open |
+|---|---:|---:|---:|---:|---:|
+| `relay` | **0.376** | -0.0081 ± 0.0004 (8 of 8 shots lower) | **0.687** | **8.91** | 0.66 |
+| `staged` | 0.384 | | 0.681 | 8.98 | 0.97 |
+| `refill_lines` | 10.9 | | 2 x 10^-5 | 3 x 10^5 | 26.6 |
+| `nearest_then_gravity` | 1,263 | | 0 | never | 28.0 |
+| `refill_nearest` | 21,432 | | 0 | never | 196.5 |
+| floor | 0.355 | | 0.701 | 8.73 | 0 |
+
+`shor15_tight`, 0.55 ms window (rounds of 1.61 ms; 5.4 min for the algorithm):
+
 | Planner | failures per run | success | time to a correct answer (min) | holes open |
 |---|---:|---:|---:|---:|
-| `staged` | **0.384** | **0.681** | **9.0** | 0.97 |
-| `refill_lines` | 10.9 | 2 x 10^-5 | 3 x 10^5 | 26.6 |
-| `nearest_then_gravity` | 1,263 | 0 | never | 28.0 |
-| `refill_nearest` | 21,432 | 0 | never | 196.5 |
+| `relay` | **0.439** | **0.644** | **8.45** | 3.91 |
+| `staged` | 851 | 0 | never | 35.6 |
+| `refill_lines` | 23,711 | 0 | never | 268 |
+| `nearest_then_gravity` | 24,473 | 0 | never | 264 |
+| `refill_nearest` | 26,031 | 0 | never | 320 |
+| floor | 0.324 | 0.723 | 7.53 | 0 |
 
 What the tables say:
 
-* With no missing atoms the code would expect 0.39 failures per run (0.24 at
-  p = 0.1% plus the idling of the 1 ms window). `staged` is within a few percent of
-  that: holes are refilled in the round they appear.
-* The refill-only planners empty the lanes in a few hundred rounds and then fetch
-  every atom from the reservoir, 20-70 rows away. A move then takes most of the
-  window, so 2-3 holes stay open per round. `nearest_then_gravity` keeps the bottom of
-  the reservoir full, which helps the first row of patches only.
-* Holes are scattered, so tone grids rarely fill more than one at a time:
-  `refill_lines` delivers 1.02 atoms per move. `staged` makes most of its 39 moves per
-  round restocking the lanes and the reservoir, several atoms at a time; the moves
-  inside the reservoir may run during the round, when the AODs would be idle.
-* A shorter window shortens the algorithm, as long as the planner keeps up.
-  `staged` keeps up down to 0.65 ms (8.9 min to a correct answer) and collapses at
-  0.55 ms (Tutorial 18). The open question is a planner that keeps up at 0.5 ms.
+* At 1 ms the window is generous: `relay` and `staged` are within 2% of the floor
+  and of each other (`relay` is lower on 6 of 8 shots, by 0.1%). The planners that
+  only refill empty the lanes in a few hundred rounds and then fetch every atom from
+  the reservoir, 20-70 rows away; 2-3 holes stay open per round.
+  `nearest_then_gravity` keeps the bottom of the reservoir full, which helps the
+  first row of patches only.
+* The prize is a shorter window, which shortens the algorithm if the planner keeps
+  up. `staged` falls behind at about 0.6 ms with a quarter to a third of each band's
+  window unused: it fills holes one by one, nearest spare first, and leaves gaps no
+  refill fits in. `relay` packs the window as a knapsack, fills lines of holes with
+  one move when a backlog lines up, and restocks a lane with one collision-free
+  column shift at any depth. At 0.55 ms it keeps 0.44 failures per run and reaches a
+  correct answer in 8.45 min on average, 19% faster than at 1 ms.
+* Each band faces about 0.33 ms of refill work per round even with every lane full
+  (Tutorial 20). `relay` is busy about 80% of a 0.55 ms window, and the holes that
+  wait are queueing: arrivals are random. At 0.5 ms it keeps up on two seeds of four,
+  at 0.45 ms on none.
 * Today's machine (`shor15_today`) cannot run the algorithm: about 26 atoms are lost
   per round, the refills settle with about 270 holes open, and at 0.5% physical
-  error d = 11 is far too small (d = 41 would be needed).
+  error d = 11 is far too small (d = 41 would be needed). In that overloaded regime
+  `staged`'s greedy lines leave fewer holes open than `relay`.
+
+Window sweep: 4 seeds of 2,000 rounds per window (`benchmarks/results/ops_window_sweep.csv`).
+"Kept up" counts the seeds with fewer than one expected failure; times are medians.
+
+| window (ms) | floor: failures, time (min) | `relay`: failures, time | kept up | `staged`: failures, time | kept up |
+|---:|---|---|---:|---|---:|
+| 1.00 | 0.396, 10.35 | 0.404, 10.44 | 4 of 4 | 0.405, 10.44 | 4 of 4 |
+| 0.85 | 0.371, 9.36 | 0.386, 9.50 | 4 of 4 | 0.388, 9.51 | 4 of 4 |
+| 0.75 | 0.355, 8.73 | 0.376, 8.91 | 4 of 4 | 0.384, 8.98 | 4 of 4 |
+| 0.65 | 0.339, 8.12 | 0.389, 8.53 | 4 of 4 | 0.453, 9.10 | 4 of 4 |
+| 0.60 | 0.332, 7.82 | 0.411, 8.46 | 4 of 4 | 1.21, 18.9 | 1 of 4 |
+| 0.55 | 0.324, 7.53 | 0.439, **8.44** | 4 of 4 | 575, never | 0 of 4 |
+| 0.50 | 0.317, 7.24 | 1.06, 16.7 | 2 of 4 | 10,141, never | 0 of 4 |
+| 0.45 | 0.310, 6.96 | 7,149, never | 0 of 4 | 22,040, never | 0 of 4 |
+
+The shortest time to a correct answer is `relay`'s at 0.55-0.6 ms (8.4-8.5 min), 6%
+below the best `staged` reaches (8.98 min at 0.75 ms) and 19% below either at 1 ms.
 
 The 2,000-round runs are a hundredth of the algorithm; the extrapolation assumes the
 steady state after the warmup holds. Logical errors come from a fit with a

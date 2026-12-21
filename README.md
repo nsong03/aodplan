@@ -193,25 +193,34 @@ and 21% below on the 100 x 100 square (every shot), and 4.9% and 18.6% below
 
 ## Operational results
 
-Shor's algorithm for 15 on the projected machine, 8 paired shots of 2,000 rounds.
-Failures are the expected logical failures over the whole algorithm; the time is
-the expected time to a correct answer (run until it succeeds).
+Shor's algorithm for 15 on the projected machine, 8 paired shots of 2,000 rounds per
+task. Each cell gives the expected logical failures over the whole algorithm and the
+expected time to a correct answer (run until it succeeds). The floor is what a
+planner would reach if every hole were refilled before the next round.
 
-| Planner | `shor15` (1 ms window): failures | time (min) | `shor15_fast` (0.75 ms): failures | time (min) |
-|---|---:|---:|---:|---:|
-| `staged` | **0.405** | **10.4** | **0.384** | **9.0** |
-| `examples/my_ops.py:nearest_then_gravity` | 0.453 | 11.0 | 1,263 | never |
-| `refill_lines` | 0.524 | 11.8 | 10.9 | 3 x 10^5 |
-| `refill_nearest` | 0.630 | 13.5 | 21,432 | never |
+| Planner | `shor15` (1 ms window) | `shor15_fast` (0.75 ms) | `shor15_tight` (0.55 ms) |
+|---|---|---|---|
+| `relay` | **0.404**, **10.4 min** | **0.376**, **8.9 min** | **0.439**, **8.4 min** |
+| `staged` | 0.405, 10.4 min | 0.384, 9.0 min | 851, never |
+| `examples/my_ops.py:nearest_then_gravity` | 0.453, 11.0 min | 1,263, never | 24,473, never |
+| `refill_lines` | 0.524, 11.8 min | 10.9, 3 x 10^5 min | 23,711, never |
+| `refill_nearest` | 0.630, 13.5 min | 21,432, never | 26,031, never |
+| floor (no holes ever) | 0.396, 10.4 min | 0.355, 8.7 min | 0.324, 7.5 min |
 
-With no missing atoms at all the code would expect about 0.39 failures (0.24 at
-p = 0.1%, plus the idling of the refill window), so `staged` loses almost nothing to
-the holes. It wins by keeping the lanes between the patches stocked from the
-reservoir; the planners that only refill empty the lanes and then reach 20-70 rows
-for every hole. With a shorter window the rounds are shorter and the algorithm
-faster, as long as the planner keeps up: `staged` does down to 0.65 ms, while the
-refill-only planners already fall behind at 0.85 ms (Tutorial 18). See
-[docs/results.md](docs/results.md#operational).
+* At 1 ms the window is generous and `relay` and `staged` both sit within 2% of the
+  floor. The planner that only refills empties the lanes between the patches and
+  then reaches 20-70 rows for every hole.
+* A shorter window shortens the algorithm only if the planner keeps up. `staged`
+  falls behind at 0.6 ms with time left in its window: it fills holes one
+  by one and leaves gaps no refill fits in. `relay` packs each band's window as a
+  knapsack (holes valued by the drop in their patch's logical error, a few candidate
+  spares each, lines of holes as one tone-grid move) and restocks a lane with one
+  short move at any depth. It keeps up to 0.55 ms (8.4 min, 19% faster than at 1 ms)
+  on every seed, and at 0.5 ms on two seeds of four; `staged` keeps up to 0.65 ms.
+* Each band faces about 0.33 ms of refill work per round even with every lane full,
+  so no planner that fills one hole per move can keep up below that.
+
+See [docs/results.md](docs/results.md#operational) and Tutorial 20.
 
 ## Scaling up (AWS)
 
@@ -260,6 +269,7 @@ Operation:
 17. [A running machine](tutorials/17_a_running_machine.ipynb)
 18. [Replacing lost atoms while Shor's algorithm runs](tutorials/18_resorting_during_shor.ipynb)
 19. [The Operational benchmark](tutorials/19_the_operational_benchmark.ipynb)
+20. [An operational planner near the bound](tutorials/20_a_planner_near_the_bound.ipynb)
 
 ## Layout
 
@@ -297,7 +307,7 @@ pytest -m slow           # full-size regression and all tutorials
 
 * **v2 (this branch):** the physics referee, RF compilation, the CNN move policy,
   rotated arrays, `flow_fly` and the add-a-planner workflow; since 2.3, operation
-  and the Operational benchmark.
+  and the Operational benchmark; since 2.4, `relay`.
 * **v1** (branch `v1`): the fast-model test bench, ghost-tweezer model and matching
   CNN.
 

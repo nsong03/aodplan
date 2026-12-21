@@ -6,7 +6,7 @@ Notebooks 9 to 14 build the physics referee piece by piece, covering the pitfall
 of crossed AODs along the way, and end with a CNN policy trained on `net_fly`.
 Most run in under a minute; 13 and 14 take a few minutes the first time, while
 they compute transport kernels (cached in `tutorials/kernels/` afterwards).
-Notebooks 1 to 16 are about **preparation**: filling an array. Notebooks 17 to 19
+Notebooks 1 to 16 are about **preparation**: filling an array. Notebooks 17 to 20
 are about **operation**: keeping a running error-corrected machine supplied while
 it loses atoms, and the Operational benchmark.
 
@@ -31,6 +31,7 @@ it loses atoms, and the Operational benchmark.
 | 17 | [A running machine](17_a_running_machine.ipynb) | today's and projected hardware and where the numbers come from; the size of Shor's algorithm for 15 and its code distance; a 10,000-site layout; sparse tone grids; how long a move takes; one round of losses and refills |
 | 18 | [Replacing lost atoms while Shor's algorithm runs](18_resorting_during_shor.ipynb) | three refill strategies over 1,500 rounds; what runs out first; extrapolating to the whole algorithm; how little AOD time the machine needs; why today's hardware cannot run it |
 | 19 | [The Operational benchmark](19_the_operational_benchmark.ipynb) | running the benchmark and reading it; what an operational planner sees; writing one in a file; open questions |
+| 20 | [An operational planner near the bound](20_a_planner_near_the_bound.ipynb) | where a refill planner loses time; bounds no planner can beat; refills as a knapsack; lines of holes; valuing spare sites; collision-free column shifts; how close `relay` gets |
 
 To run them:
 

@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.4.0 (2026-12-20)
+
+`relay`, an operational planner designed against the bounds of the machine.
+
+- `relay` (`aodplan.ops.relay`): refills as a multiple-choice knapsack over each
+  band's window (each hole valued by the drop in its patch's logical error, a few
+  candidate spares each, lines of holes as one tone-grid move); restocks the most
+  valuable spare sites (`ops.spare_values`) with collision-free column shifts that
+  close a lane gap at any depth in one short move, and lane-row fills; moves atoms
+  down the reservoir during the round. Keeps the projected machine supplied down to
+  a 0.55 ms window on every seed tried (0.5 ms on two of four), against 0.65 ms for
+  `staged`; the time to a correct answer of Shor for 15 drops to 8.4 minutes, 6%
+  below the best `staged` reaches and 19% below either at 1 ms.
+- New task `shor15_tight` (0.55 ms window). Benchmark tables and the window sweep in
+  `benchmarks/results/ops_*.csv`.
+- The operational referee refuses moves that set an atom down on an empty site
+  inside a patch (gate sites, inside the Rydberg blockade range of the qubits
+  around). No shipped planner did this; it closes a loophole an optimizer could use.
+- Bounds in docs/operation.md: refill work per band per round with every lane full,
+  and the no-hole error floor per window.
+- Tutorial 20: diagnosing a planner, bounding the problem, and building `relay`.
+- `MachineLayout.live` and `spare_slots` are cached (planners that read them in loops
+  run several times faster).
+
 ## 2.3.0 (2026-12-20)
 
 Operation: a running error-corrected machine that loses atoms every round, planners

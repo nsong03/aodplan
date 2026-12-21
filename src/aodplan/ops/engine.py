@@ -14,8 +14,9 @@ Each surface-code round:
    `GridMove`s. The referee times each move with the transport table, runs each AOD
    band's moves one after the other within the refill window (moves that stay in
    the loading zone and the reservoir may use the next round's time instead), skips
-   moves that do not fit, refuses moves that would lift a qubit or leave their
-   band, and samples handoff and transport losses.
+   moves that do not fit, refuses moves that would lift a qubit, leave their band
+   or set an atom down on an empty site inside a patch, and samples handoff and
+   transport losses.
 5. **Reload.** Every `reload_every` rounds, fresh atoms appear in the loading zone.
 
 The logical error of each patch in a round follows `CodeModel` from the atoms that
@@ -37,7 +38,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .layout import ANCILLA, DATA, LANE, LOADING, RESERVOIR, SPARE, MachineLayout
+from .layout import ANCILLA, DATA, EMPTY, LANE, LOADING, RESERVOIR, SPARE, MachineLayout
 from .moves import GridMove, apply_grid_move
 from .params import PROJECTED, CodeModel, MachineParams
 from .transport import TransportTable, default_table
@@ -264,9 +265,10 @@ class Machine:
                 b = view.band(mv)
                 rr, cc = mv.sources()
                 if (b is None or rr.min() < 0 or cc.min() < 0 or rr.max() >= H
-                        or cc.max() >= W or (occ[rr, cc] & live[rr, cc]).any()):
+                        or cc.max() >= W or (occ[rr, cc] & live[rr, cc]).any()
+                        or self._parks_in_patch(occ, rr, cc, mv)):
                     n_inv += 1                         # leaves its band or the array,
-                    continue                           # or lifts a qubit
+                    continue                           # lifts a qubit, or parks in a patch
                 t = view.move_time(mv)
                 if view.is_background(mv) and bg_left[b] + 1e-12 >= t:
                     bg_left[b] -= t
@@ -316,6 +318,19 @@ class Machine:
         name = getattr(planner, "name", str(planner))
         return RunResult(name, code.distance, n_p, self.workload.rounds(code.distance), warmup,
                          rec)
+
+    def _parks_in_patch(self, occ, rr, cc, mv) -> bool:
+        """True if the move would set an atom down on an empty site inside a patch.
+
+        Those sites are reserved for the data atoms of a gate partner, and an atom
+        parked there would sit inside the Rydberg blockade range of the qubits
+        around it. Atoms may cross patches in transit, and may land on holes."""
+        H, W = self.layout.shape
+        carried = occ[rr, cc]
+        tr, tc = rr[carried] + mv.dr, cc[carried] + mv.dc
+        on = (tr >= 0) & (tr < H) & (tc >= 0) & (tc < W)
+        tr, tc = tr[on], tc[on]
+        return bool(((self.layout.patch[tr, tc] >= 0) & (self.layout.slot[tr, tc] == EMPTY)).any())
 
     def _transversal(self, occ, a, b, rng):
         """Move patch a's data atoms next to patch b's and back (a transversal CNOT).

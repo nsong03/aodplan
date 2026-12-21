@@ -54,6 +54,10 @@ OPERATIONAL_TASKS = {
     # the same with 0.75 ms: faster rounds, if the planner keeps up
     "shor15_fast": OperationalTask("shor15_fast",
                                    PROJECTED.replace(name="projected_fast", refill_window=0.75e-3)),
+    # 0.55 ms: only a planner that packs refills and restocks cheaply keeps up
+    "shor15_tight": OperationalTask("shor15_tight",
+                                    PROJECTED.replace(name="projected_tight",
+                                                      refill_window=0.55e-3)),
     # today's machine (losses outpace any refill; for reference)
     "shor15_today": OperationalTask("shor15_today", TODAY, rounds=400, warmup=100),
 }

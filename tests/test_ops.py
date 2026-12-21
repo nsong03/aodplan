@@ -143,3 +143,51 @@ def test_slots_of_spares(machine):
     L = machine.layout
     assert (L.slot[:10] == LOADING).all() and (L.slot[10:28] == RESERVOIR).all()
     assert (L.slot[28:, 23] == LANE).all()
+
+
+def test_parking_in_a_patch_is_refused(machine):
+    class Park(ops.OperationalPlanner):
+        name = "park"
+
+        def plan(self, view):                   # (29, 22): an empty gate site of patch 0
+            return [GridMove.single(29, 23, 0, -1)] if view.round == 0 else []
+
+    assert machine.layout.patch[29, 22] == 0 and machine.layout.slot[29, 22] == 0
+    r = machine.run(Park(), rounds=2, seed=0)
+    assert r.summary()["invalid_moves"] == 1
+
+
+def test_column_shift_is_collision_free():
+    from aodplan.ops.relay import RelayPlanner
+
+    T = ops.default_table().matrix(40, 1)
+    col = np.array([True] * 12 + [False] * 5 + [True] * 3 + [False] * 4 + [True] * 16)
+    w = np.zeros(40)
+    w[12:24] = 1.0
+    gain, rows, k = RelayPlanner._column_shift(col, w, 10, T, 15e-6, 1e-3)
+    occ = col.copy()[:, None]
+    res = apply_grid_move(occ, GridMove(rows, (0,), k, 0))
+    assert res.lost_collision == [] and res.lost_offgrid == 0
+    assert occ[:, 0].sum() == col.sum()
+    assert (occ[12:24, 0] & (w[12:24] > 0)).sum() > (col[12:24] & (w[12:24] > 0)).sum()
+
+
+def test_spare_values_point_at_lanes(machine):
+    from aodplan.ops.engine import OpView
+
+    L = machine.layout
+    view = OpView(L.live | L.spare_slots, np.zeros((0, 2), int), L, machine.params,
+                  machine.table, machine.durations, 1e-3, 1e-3, [], 0)
+    w = ops.spare_values(view)
+    assert (w[L.slot == LANE] > 0).mean() > 0.5
+    assert w[L.live].sum() == 0
+
+
+def test_relay_is_valid_and_keeps_up_where_staged_falls_behind():
+    m = Machine(params=ops.PROJECTED.replace(refill_window=0.55e-3))
+    relay = m.run("relay", rounds=400, seed=2, warmup=100).summary()
+    staged = m.run("staged", rounds=400, seed=2, warmup=100).summary()
+    assert relay["invalid_moves"] == 0 and relay["live_destroyed"] == 0
+    open_relay = relay["unfilled_data"] + relay["unfilled_ancilla"]
+    open_staged = staged["unfilled_data"] + staged["unfilled_ancilla"]
+    assert open_relay < 0.5 * open_staged

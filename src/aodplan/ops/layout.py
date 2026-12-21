@@ -20,6 +20,7 @@ from their partners.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 
 import numpy as np
 
@@ -141,13 +142,14 @@ class MachineLayout:
     def mask(self, *slots) -> np.ndarray:
         return np.isin(self.slot, slots)
 
-    @property
+    @cached_property
     def live(self) -> np.ndarray:
         """Sites that must hold an atom: data and ancilla slots."""
         return self.mask(*LIVE)
 
-    @property
+    @cached_property
     def spare_slots(self) -> np.ndarray:
+        """Sites where spare atoms may wait: lanes, reservoir, loading zone."""
         return self.mask(*SPARE)
 
     def band_of(self, cols) -> np.ndarray:

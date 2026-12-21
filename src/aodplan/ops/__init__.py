@@ -29,6 +29,7 @@ from .planners import (
                      get_op_planner,
                      register_op_planner,
 )
+from .relay import RelayPlanner, spare_values
 from .transport import TransportTable, default_table
 from .workload import ShorWorkload, shor_resources
 
@@ -37,5 +38,6 @@ __all__ = ["Machine", "OperationalPlanner", "OpView", "RunResult", "MachineLayou
            "GridMove", "MoveResult", "apply_grid_move", "MachineParams", "TODAY", "PROJECTED",
            "CodeModel", "TransportTable", "default_table", "ShorWorkload", "shor_resources",
            "Budget", "IdlePlanner", "NearestRefill", "LineRefill", "StagedPlanner",
+           "RelayPlanner", "spare_values",
            "register_op_planner", "get_op_planner", "available_op_planners",
            "OperationalTask", "OperationalBenchmark", "OPERATIONAL_TASKS"]
