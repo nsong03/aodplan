@@ -322,3 +322,11 @@ below the best `staged` reaches (8.98 min at 0.75 ms) and 19% below either at 1 
 The 2,000-round runs are a hundredth of the algorithm; the extrapolation assumes the
 steady state after the warmup holds. Logical errors come from a fit with a
 conservative rule for missing atoms, not from a decoder (docs/operation.md).
+
+## Published algorithms on their papers' scenarios (2.5)
+
+Each of the 19 algorithms added in 2.5, and the published ones before them, runs
+on the scenario its paper designed it for (`aodplan.scenarios`), under both
+referees; results, the check against the papers' own numbers, and how a paper's
+"move" maps onto this package's hardware are in
+[literature.md](literature.md).

@@ -33,7 +33,7 @@ import numpy as np
 
 from .core.cost import DEFAULT_WEIGHTS, CostWeights, move_distance
 from .core.grid import Grid
-from .core.moves import LineMove
+from .core.moves import LineMove, ParallelMove
 from .core.target import Target
 from .core.timing import DEFAULT_HARDWARE, Hardware
 from .planners.base import Planner, get_planner
@@ -108,7 +108,7 @@ def _run_one(planner: Planner, grid: Grid, target: Target, weights: CostWeights,
     raw = planner.plan(grid, target)
     plan_s = time.perf_counter() - t0
     row = {"plan_s": plan_s}
-    if any(isinstance(m, LineMove) for m in raw):
+    if any(isinstance(m, (LineMove, ParallelMove)) for m in raw):
         row["ideal_moves"] = len(raw)
         row["ideal_cost"] = _idealized_cost(raw, weights)
     result = simulate(grid, target, raw, weights, hardware, line_moves=legalize_mode)

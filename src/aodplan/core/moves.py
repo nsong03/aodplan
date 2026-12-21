@@ -12,6 +12,13 @@ only move the simulator executes.
 on each of an arbitrary set of rows (or columns), shifted together. When the set
 has gaps the hardware cannot do it in one step, and :func:`legalize` turns it
 into the equivalent rectangles.
+
+:class:`ParallelMove` is the most general idealized move: any set of atoms, each
+with its own destination, picked up and put down together. It is how many
+published multi-tweezer algorithms describe one AOD operation (tones that move by
+different amounts, or rows and columns that are not adjacent). :func:`legalize`
+splits it into rigid rectangles, ordered so that no atom lands on one that has not
+left yet.
 """
 
 from __future__ import annotations
@@ -20,8 +27,9 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Iterable, Union
 
-__all__ = ["Axis", "RectMove", "LineMove", "AnyMove", "legalize", "split_to_blocks",
-           "expand_to_block", "line_to_rect", "is_contiguous"]
+__all__ = ["Axis", "RectMove", "LineMove", "ParallelMove", "AnyMove", "legalize",
+           "split_to_blocks", "split_parallel", "expand_to_block", "line_to_rect",
+           "is_contiguous"]
 
 
 class Axis(Enum):
@@ -127,7 +135,47 @@ class LineMove:
         return f"LineMove({a}, lines={self.lines}, {self.src}->{self.src + self.offset})"
 
 
-AnyMove = Union[RectMove, LineMove]
+@dataclass(frozen=True)
+class ParallelMove:
+    """Idealized move: every atom ``src`` goes to its own ``dst``, all at once.
+
+    ``pairs`` is a tuple of ``((r, c), (r2, c2))``. Published multi-tweezer
+    algorithms often count one such operation as one move even when its atoms
+    travel different distances or sit on rows and columns that are not adjacent.
+    The hardware here moves only rigid, gap-free rectangles, so :func:`legalize`
+    splits it (:func:`split_parallel`).
+    """
+
+    pairs: tuple[tuple[tuple[int, int], tuple[int, int]], ...]
+
+    def __post_init__(self):
+        pairs = tuple((tuple(map(int, a)), tuple(map(int, b))) for a, b in self.pairs
+                      if tuple(a) != tuple(b))
+        object.__setattr__(self, "pairs", pairs)
+
+    @property
+    def span(self) -> int:
+        """Longest Manhattan distance any atom travels."""
+        return max((abs(b[0] - a[0]) + abs(b[1] - a[1]) for a, b in self.pairs), default=0)
+
+    @property
+    def n_legs(self) -> int:
+        """Legs of the longest atom's L-path (0, 1 or 2)."""
+        best = max(self.pairs, key=lambda p: abs(p[1][0] - p[0][0]) + abs(p[1][1] - p[0][1]),
+                   default=None)
+        if best is None:
+            return 0
+        (r, c), (r2, c2) = best
+        return int(r2 != r) + int(c2 != c)
+
+    def __len__(self) -> int:
+        return len(self.pairs)
+
+    def __repr__(self) -> str:
+        return f"ParallelMove({len(self.pairs)} atoms, longest {self.span})"
+
+
+AnyMove = Union[RectMove, LineMove, ParallelMove]
 
 
 # -- turning line moves into hardware moves -----------------------------------
@@ -183,6 +231,84 @@ def expand_to_block(mv: LineMove) -> RectMove:
     return _block(mv.axis, list(range(ls[0], ls[-1] + 1)), mv.src, mv.offset)
 
 
+def split_parallel(mv: ParallelMove) -> list[RectMove]:
+    """Rigid rectangles that carry out a :class:`ParallelMove`, in a safe order.
+
+    Atoms that share a displacement and sit in a gap-free run of a row become one
+    rectangle; identical runs on consecutive rows merge. The rectangles hold only
+    atoms the move lists, so no empty tweezer is switched on. They are ordered so
+    that a rectangle whose destination overlaps another's source goes after it;
+    within that, the paper's order is kept. A cycle (two blocks that would swap)
+    cannot be split this way; its blocks keep their listed order.
+    """
+    if not mv.pairs:
+        return []
+    groups: dict[tuple[int, int], list[tuple[int, int]]] = {}
+    for (r, c), (r2, c2) in mv.pairs:
+        groups.setdefault((r2 - r, c2 - c), []).append((r, c))
+    blocks: list[RectMove] = []
+    for (dr, dc), srcs in groups.items():
+        rows: dict[int, list[int]] = {}
+        for r, c in srcs:
+            rows.setdefault(r, []).append(c)
+        runs = []                                   # (r, c0, n)
+        for r in sorted(rows):
+            cs = sorted(set(rows[r]))
+            for run in _runs(cs):
+                runs.append((r, run[0], len(run)))
+        open_: dict[tuple[int, int], list[int]] = {}  # (c0, n) -> [r0, M]
+        done = []
+        for r, c0, n in runs:
+            key = (c0, n)
+            cur = open_.get(key)
+            if cur is not None and cur[0] + cur[1] == r:
+                cur[1] += 1
+            else:
+                if cur is not None:
+                    done.append((cur[0], c0, cur[1], n))
+                open_[key] = [r, 1]
+        for (c0, n), (r0, m) in open_.items():
+            done.append((r0, c0, m, n))
+        for r0, c0, m, n in sorted(done):
+            blocks.append(RectMove(r0, c0, m, n, dr, dc))
+    return _order_blocks(blocks)
+
+
+def _order_blocks(blocks: list[RectMove]) -> list[RectMove]:
+    """Topological order: a block goes after every block whose source it lands on."""
+    n = len(blocks)
+    if n <= 1:
+        return blocks
+    owner: dict[tuple[int, int], int] = {}
+    for i, b in enumerate(blocks):
+        for cell in b.source_cells():
+            owner[cell] = i
+    after: list[set[int]] = [set() for _ in range(n)]   # i must wait for j
+    for i, b in enumerate(blocks):
+        for r, c in b.source_cells():
+            j = owner.get((r + b.dr, c + b.dc))
+            if j is not None and j != i:
+                after[i].add(j)
+    order, placed = [], [False] * n
+    remaining = list(range(n))
+    while remaining:
+        progressed = False
+        nxt = []
+        for i in remaining:
+            if all(placed[j] for j in after[i]):
+                order.append(i)
+                placed[i] = True
+                progressed = True
+            else:
+                nxt.append(i)
+        if not progressed:                           # a cycle: keep listed order
+            order.append(nxt[0])
+            placed[nxt[0]] = True
+            nxt = nxt[1:]
+        remaining = nxt
+    return [blocks[i] for i in order]
+
+
 def legalize(moves: Iterable[AnyMove], mode: str = "split") -> list[RectMove]:
     """Turn any mix of line and rectangle moves into hardware moves.
 
@@ -201,6 +327,8 @@ def legalize(moves: Iterable[AnyMove], mode: str = "split") -> list[RectMove]:
             out.append(mv)
         elif isinstance(mv, LineMove):
             out.extend(split_to_blocks(mv) if mode == "split" else [expand_to_block(mv)])
+        elif isinstance(mv, ParallelMove):
+            out.extend(split_parallel(mv))
         else:
             raise TypeError(f"not a move: {mv!r}")
     return out

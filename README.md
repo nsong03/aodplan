@@ -137,10 +137,13 @@ w0 = 1.1 µm, F = 6.5 mm, v = 650 m/s.
 | `assignment` | minimum-distance atom-to-site matching, routed and batched |
 | `compression`, `psca`, `parallel_sweep` | column and row compression and sweeps |
 | `wang2023_tetris`, `zhang2025_pcfa`, `li2025_ppm` | reimplementations of published planners |
+| 19 more published algorithms (2.5) | one tweezer: `barredo2016`, `ohl_de_mello2019`, `schymik2020_*` (3), `sheng2021_asa`, `sheng2021_hca`, `elsabeh2023_aro`; several: `endres2016`, `ebadi2021`, `cimring2023_redrec`, `afiouni2025_bird`, `zhu2024_pca`, `savola2025_atlas`, `sturm2026`, `harle2026_parhungarian`, `harle2026_parlbap`; and atommovr's own `vala2005_bc`, `harle2026_genbalance` |
 | `cnn` | an FPGA-style CNN predicts the matching, routed like `assignment` |
 | `cnn_policy`, `cnn_flow` | an FPGA-style CNN imitates `net_fly` (`flow_fly`) one move at a time (`aodplan.cnn.policy`) |
 
-Sources: [docs/planners.md](docs/planners.md).
+Sources: [docs/planners.md](docs/planners.md). Each published planner is
+benchmarked on the scenario its paper designed it for (`aodplan.scenarios`):
+[docs/literature.md](docs/literature.md).
 
 ## Adding a planner
 
@@ -271,6 +274,10 @@ Operation:
 19. [The Operational benchmark](tutorials/19_the_operational_benchmark.ipynb)
 20. [An operational planner near the bound](tutorials/20_a_planner_near_the_bound.ipynb)
 
+Published algorithms:
+
+21. [Published algorithms on their own scenarios](tutorials/21_published_algorithms.ipynb)
+
 ## Layout
 
 ```
@@ -293,7 +300,7 @@ scripts/         evaluation, distillation (traces + training + comparison), the
 examples/        a Preparation planner and an operational planner in files of their own
 tests/           unit tests, pinned plans, golden numbers, tutorial runs
 docs/            rules, physics, planners, adding a planner, operation, results,
-                 hardware notes
+                 published algorithms, hardware notes
 ```
 
 ## Tests
@@ -307,7 +314,8 @@ pytest -m slow           # full-size regression and all tutorials
 
 * **v2 (this branch):** the physics referee, RF compilation, the CNN move policy,
   rotated arrays, `flow_fly` and the add-a-planner workflow; since 2.3, operation
-  and the Operational benchmark; since 2.4, `relay`.
+  and the Operational benchmark; since 2.4, `relay`; since 2.5, 19 more published
+  algorithms and their papers' scenarios.
 * **v1** (branch `v1`): the fast-model test bench, ghost-tweezer model and matching
   CNN.
 

@@ -32,6 +32,7 @@ it loses atoms, and the Operational benchmark.
 | 18 | [Replacing lost atoms while Shor's algorithm runs](18_resorting_during_shor.ipynb) | three refill strategies over 1,500 rounds; what runs out first; extrapolating to the whole algorithm; how little AOD time the machine needs; why today's hardware cannot run it |
 | 19 | [The Operational benchmark](19_the_operational_benchmark.ipynb) | running the benchmark and reading it; what an operational planner sees; writing one in a file; open questions |
 | 20 | [An operational planner near the bound](20_a_planner_near_the_bound.ipynb) | where a refill planner loses time; bounds no planner can beat; refills as a knapsack; lines of holes; valuing spare sites; collision-free column shifts; how close `relay` gets |
+| 21 | [Published algorithms on their own scenarios](21_published_algorithms.ipynb) | the scenario registry; one paper close up (compact targets); what a parallel paper's move is and how it is legalized; all scenarios against `flow_fly`; the physics referee; a scenario of your own |
 
 To run them:
 

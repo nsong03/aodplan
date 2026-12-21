@@ -26,7 +26,7 @@ import numpy as np
 
 from .core.cost import DEFAULT_WEIGHTS, CostWeights, move_distance
 from .core.grid import Grid
-from .core.moves import AnyMove, LineMove, RectMove, legalize
+from .core.moves import AnyMove, LineMove, ParallelMove, RectMove, legalize
 from .core.physics import MoveOutcome, apply_move
 from .core.target import Target
 from .core.timing import DEFAULT_HARDWARE, Hardware, move_time
@@ -221,8 +221,9 @@ def simulate(grid: Grid, target: Target, moves: Sequence[AnyMove],
         ``"error"`` refuses them.
     """
     moves = list(moves)
-    if any(isinstance(m, LineMove) for m in moves):
+    if any(isinstance(m, (LineMove, ParallelMove)) for m in moves):
         if line_moves == "error":
-            raise TypeError("plan contains LineMoves; legalize them or pass line_moves='split'")
+            raise TypeError("plan contains idealized moves; legalize them or pass "
+                            "line_moves='split'")
         moves = legalize(moves, mode=line_moves)
     return Simulator(grid, target, weights, hardware).run(moves)

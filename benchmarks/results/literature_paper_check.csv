@@ -1,0 +1,11 @@
+paper,scenario,planner,quantity,paper_value,ours_mean,ours_sd,ours_max,shots,note
+Schymik 2020,schymik2020_14x14,schymik2020_compression,moves (bound N = 196),<= 196; 195 in their example,188.05,5.597097462078001,196.0,100,
+Schymik 2020,schymik2020_14x14,barredo2016,"moves, shortest-moves-first",444 in their example,307.28,32.4706267263199,395.0,100,
+Schymik 2020,schymik2020_14x14,schymik2020_lsap2,moves,about the same as compression,203.12,12.005232192673324,257.0,100,
+Sheng 2021,sheng2021_14x14,sheng2021_hca,moves per defect,about 1 (N_m ~ N),1.1493359796731453,0.09100718198537704,1.4752475247524752,100,
+Sheng 2021,sheng2021_5x6,sheng2021_hca,moves per defect,about 1 (N_m ~ N),1.06942113278878,0.09377185966461703,1.4545454545454546,100,
+Zhu 2024,zhu2024_14x14,zhu2024_pca,captures C (one per operation),70.6 from their fits (C_para + C_post),70.16,6.59654454998979,88.0,100,
+Zhu 2024,tetris_pca_30x30,zhu2024_pca,captures C (one per operation),225.2 from their fits (C_para + C_post),236.5,12.171688461343397,258.0,20,
+Sturm 2026,sturm2026_32x32,sturm2026,median atoms per parallel move,13 (+14/-11),7.95,1.2835497652993437,10.5,20,
+Tian 2023,tian2023_15x15,psca,moves at 15 tweezers,29.61,229.2,18.15929514050587,262.0,20,"this package's port counts line moves (one shift each), not the paper's operations"
+Endres 2016,endres2016_1d,endres2016,frequency sweeps,1,1.0,0.0,1.0,100,

@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .moves import LineMove, RectMove
+from .moves import LineMove, ParallelMove, RectMove
 
 __all__ = ["CostWeights", "move_distance"]
 
@@ -42,8 +42,14 @@ class CostWeights:
 DEFAULT_WEIGHTS = CostWeights()
 
 
-def move_distance(mv: RectMove | LineMove, half_hop: float = 1.0) -> float:
-    """Distance of one move in lattice sites, including the half-spacing hops."""
+def move_distance(mv: RectMove | LineMove | ParallelMove, half_hop: float = 1.0) -> float:
+    """Distance of one move in lattice sites, including the half-spacing hops.
+
+    For a :class:`~aodplan.core.moves.ParallelMove` it is the longest atom's
+    distance, since all its atoms travel at once.
+    """
     if isinstance(mv, RectMove):
         return abs(mv.dr) + abs(mv.dc) + half_hop * mv.n_legs
+    if isinstance(mv, ParallelMove):
+        return mv.span + half_hop * mv.n_legs
     return abs(mv.offset) + half_hop

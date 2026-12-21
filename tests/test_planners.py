@@ -70,8 +70,8 @@ def test_net_fly_is_deterministic(case):
 
 
 # Every registered planner, including ones added later, except those that only
-# handle other targets.
-SQUARE_ONLY = {"zhang2025_pcfa"}
+# handle other targets: square targets (PCFA, PCA) and 1D chains (Endres et al.).
+SQUARE_ONLY = {"zhang2025_pcfa", "zhu2024_pca", "endres2016"}
 
 
 @pytest.mark.parametrize("name", [n for n in available_planners() if n not in SQUARE_ONLY])

@@ -25,12 +25,59 @@ each paper's hardware, so cite them as "-style".
 | Name | Source |
 |---|---|
 | `assignment` | Optimal atom-to-site assignment (Hungarian algorithm, Manhattan distance), routed as L-paths and batched. W. Lee, H. Kim and J. Ahn, *Phys. Rev. A* **95**, 053424 (2017). |
-| `compression` | Compress columns, then rows, then gather leftovers (QRM-style). X. Guo, J. Winklmann, D. Stober, A. Elsharkawy and M. Schulz, arXiv:2411.12401 (2024). |
+| `compression` | Compress columns, then rows, then gather leftovers (QRM-style). X. Guo, J. Winklmann, D. Stober, A. Elsharkawy and M. Schulz, arXiv:2411.12401 (2024); DATE 2025, [doi:10.23919/DATE64628.2025.10992700](https://doi.org/10.23919/DATE64628.2025.10992700). |
 | `psca` | Parallel sort-and-compression. W. Tian *et al.*, *Phys. Rev. Applied* **19**, 034048 (2023). |
 | `parallel_sweep` | Synchronised single-step sweeps of many lines (this package). |
 | `wang2023_tetris` | Tetris-style. S. Wang *et al.*, *Phys. Rev. Applied* **19**, 054032 (2023). On the tasks here it gives the same plans as `psca`, an independently proposed version of the same idea. |
 | `zhang2025_pcfa` | PCFA-style. Y. Zhang *et al.*, *Photonics* **12**, 117 (2025). Assumes a square target; fails on the storage zone. |
 | `li2025_ppm` | PPM-style. Z. Li *et al.*, *Opt. Express* **33**, 50034 (2025). |
+
+## Published algorithms (2.5)
+
+Nineteen more published rearrangement algorithms, each reimplemented from its
+paper and benchmarked on the scenario that paper designed it for
+(`aodplan.scenarios`, results in [literature.md](literature.md)). Single-tweezer
+planners emit 1x1 moves; multi-tweezer planners emit one `ParallelMove` per AOD
+operation as the paper counts it, which `legalize` splits into this package's
+rigid rectangles. Where a paper leaves a rule open, the docstring says which
+choice was made here.
+
+### One moving tweezer
+
+| Name | Source |
+|---|---|
+| `barredo2016` | Shortest-moves-first, blocked paths split into obstacle-free moves. D. Barredo, S. de Léséleuc, V. Lienhard, T. Lahaye and A. Browaeys, *Science* **354**, 1021 (2016), [doi:10.1126/science.aah3778](https://doi.org/10.1126/science.aah3778). |
+| `ohl_de_mello2019` | Shortest-move heuristic with a growing search distance and fewest-obstacle paths. D. Ohl de Mello *et al.*, *Phys. Rev. Lett.* **122**, 203601 (2019), [doi:10.1103/PhysRevLett.122.203601](https://doi.org/10.1103/PhysRevLett.122.203601). |
+| `schymik2020_compression` | Centre-out compression for compact targets; each atom moves at most once. K.-N. Schymik *et al.*, *Phys. Rev. A* **102**, 063107 (2020), [doi:10.1103/PhysRevA.102.063107](https://doi.org/10.1103/PhysRevA.102.063107). |
+| `schymik2020_lsap1` | Distance-minimizing assignment, moves shortest first, split, then merged (same paper). |
+| `schymik2020_lsap2` | Squared-distance assignment, reordered by the paper's three postponement rules (same paper). |
+| `sheng2021_asa` | Centre-out layers, nearest reservoir atom routed around obstacles. C. Sheng *et al.*, *Phys. Rev. Research* **3**, 023008 (2021), [doi:10.1103/PhysRevResearch.3.023008](https://doi.org/10.1103/PhysRevResearch.3.023008). |
+| `sheng2021_hca` | Heuristic cluster algorithm: open closed regions, then fill farthest first (same paper). |
+| `elsabeh2023_aro` | Assignment, rerouting, ordering. R. El Sabeh *et al.*, *Phys. Rev. A* **108**, 023108 (2023), [doi:10.1103/PhysRevA.108.023108](https://doi.org/10.1103/PhysRevA.108.023108). The paper's cycle-breaking step is replaced by keeping the listed order and splitting blocked moves. |
+
+### Several tweezers (crossed AODs)
+
+| Name | Source |
+|---|---|
+| `endres2016` | 1D: empty tweezers off, all loaded ones slide together. M. Endres *et al.*, *Science* **354**, 1024 (2016), [doi:10.1126/science.aah3752](https://doi.org/10.1126/science.aah3752). |
+| `ebadi2021` | Pre-sorting between columns, then parallel up and down column scans (one atom per column per scan). S. Ebadi *et al.*, *Nature* **595**, 227 (2021), [doi:10.1038/s41586-021-03582-4](https://doi.org/10.1038/s41586-021-03582-4). |
+| `cimring2023_redrec` | Redistribution-reconfiguration. B. Cimring *et al.*, *Phys. Rev. A* **108**, 023107 (2023), [doi:10.1103/PhysRevA.108.023107](https://doi.org/10.1103/PhysRevA.108.023107). |
+| `afiouni2025_bird` | Bird: short columns filled many-to-one with diagonal-equivalent atoms. F. Afiouni *et al.*, *Phys. Rev. A* **112**, 023109 (2025), [doi:10.1103/2rds-k4n9](https://doi.org/10.1103/2rds-k4n9). |
+| `zhu2024_pca` | Parallel compression by layers and triangular quarters, then single-atom post-processing. S. Zhu, Y. Long, M. Pu and X. Luo, arXiv:2212.03047 v3 (2024). |
+| `savola2025_atlas` | ATLAS planning phase: row and column centering, spread and squeeze, corner blocks, repair. O. Savola and A. Paler, arXiv:2511.16303 (2025). |
+| `sturm2026` | Alternating 1D row and column passes, parallel along one line per direction. L. Sturm, M. Mittenbühler, T. Gollerthan, M. Schlosser and G. Birkl, arXiv:2608.12021 (2026). |
+| `harle2026_parhungarian` | Hungarian matching, domino legs, scheduled in parallel rounds. N. K. Harle, B.-Y. Chen, B. Bao and H. Bernien, *Quantum* **10**, 2177 (2026), [doi:10.22331/q-2026-07-29-2177](https://doi.org/10.22331/q-2026-07-29-2177). |
+| `harle2026_parlbap` | The same with a bottleneck assignment (atommovr's ParallelLBAP). |
+| `vala2005_bc` | Balance & Compact (J. Vala *et al.*, *Phys. Rev. A* **71**, 032324 (2005), [doi:10.1103/PhysRevA.71.032324](https://doi.org/10.1103/PhysRevA.71.032324); D. S. Weiss *et al.*, *Phys. Rev. A* **70**, 040302 (2004), [doi:10.1103/PhysRevA.70.040302](https://doi.org/10.1103/PhysRevA.70.040302)), run through atommovr's own AOD implementation (install from [github.com/bernienlab/atommovr](https://github.com/bernienlab/atommovr)). |
+| `harle2026_genbalance` | atommovr's Generalized Balance, run through its own code (install from [github.com/bernienlab/atommovr](https://github.com/bernienlab/atommovr)). |
+
+### Looked at, not implemented
+
+- **SLM-based assembly**, where a hologram moves every atom at once: W. Lee, H. Kim and J. Ahn's experiment (the matching itself is `assignment`), H. Kim *et al.* 2016 and 2019, R. Lin *et al.* 2025 (*Phys. Rev. Lett.* **135**, 060602), I. H. A. Knottnerus *et al.* 2025, and the GNN planner of T. Zhang *et al.* (arXiv:2604.08669). The move model here is crossed AODs.
+- **Learned planners**: PPO reinforcement learning (arXiv:2401.04893) and the lightweight CNN of arXiv:2612.13563. Their results depend on training runs.
+- **Dual species**: C. Sheng *et al.* 2022, Z. Tao *et al.* 2022 (HCOA), atommovr's InsideOut. The `Grid` holds one species.
+- **HiPARS** (J. Winklmann and M. Schulz, IEEE QCE 2025, [doi:10.1109/QCE65121.2025.00065](https://doi.org/10.1109/QCE65121.2025.00065)): greedy composite moves on arbitrary sets of rows and columns. Its idea, the best target gain per unit time each step, is what `net_fly` does under this package's rules.
+- **Supercharging** (L. Pause *et al.*, *Optica* **11**, 222 (2024), [doi:10.1364/OPTICA.513551](https://doi.org/10.1364/OPTICA.513551)): needs a second, interleaved trap array.
 
 ## Learned planner
 

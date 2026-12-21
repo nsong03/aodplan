@@ -1,5 +1,42 @@
 # Changelog
 
+## 2.5.0 (2026-12-21)
+
+Nineteen more published rearrangement algorithms, each benchmarked on the scenario
+its paper designed it for.
+
+- One moving tweezer (`planners.single_tweezer`): `barredo2016`,
+  `ohl_de_mello2019`, `schymik2020_compression`, `schymik2020_lsap1`,
+  `schymik2020_lsap2`, `sheng2021_asa`, `sheng2021_hca`, `elsabeh2023_aro`. They
+  keep their papers' rule that a tweezer must not pass a filled trap (blocked moves
+  are split), so their move counts are the papers'.
+- Several tweezers (`planners.multi_tweezer`): `endres2016`, `ebadi2021`,
+  `cimring2023_redrec`, `afiouni2025_bird`, `zhu2024_pca`, `savola2025_atlas`,
+  `sturm2026`, `harle2026_parhungarian`, `harle2026_parlbap`; and, through the
+  authors' own atommovr code (optional; install it from
+  github.com/bernienlab/atommovr), `vala2005_bc`
+  (Balance & Compact) and `harle2026_genbalance`.
+- `ParallelMove`: one AOD operation as a paper counts it (every atom to its own
+  destination at once). `legalize` splits it into rigid rectangles in a safe order
+  (`split_parallel`); the benchmark records the paper's operation count as
+  `ideal_moves`.
+- `aodplan.scenarios`: 20 scenarios (array, target, loading) taken from the papers,
+  with the planners each paper proposed, a note on every number's source and a
+  shrunken version for the physics referee. `benchmarks/run_literature.py` runs
+  them under both referees; `benchmarks/paper_check.py` checks the
+  reimplementations against the numbers their papers report. Results in
+  docs/literature.md and `benchmarks/results/literature_*.csv`.
+- Every published planner fills its target on every feasible shot of its own
+  scenario without losing an atom. Under this package's rules (rigid rectangles,
+  fly-through transit) none is faster than `flow_fly` on its own 2D scenario: from
+  1.2 times its time (LSAP1, red-rec) to 11 times (the Tetris port); `endres2016`
+  beats it on the 1D chain.
+- Citations with DOIs for every planner in docs/planners.md, and the algorithms
+  looked at but not implemented (SLM-based, learned, dual-species, HiPARS,
+  supercharging), with the reason.
+- Tutorial 21: the scenarios, one paper close up, what a parallel paper's move is,
+  and the results.
+
 ## 2.4.0 (2026-12-20)
 
 `relay`, an operational planner designed against the bounds of the machine.

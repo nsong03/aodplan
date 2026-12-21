@@ -32,6 +32,7 @@ from .core import (
                    Hardware,
                    LineMove,
                    MoveOutcome,
+                   ParallelMove,
                    RectMove,
                    Target,
                    apply_move,
@@ -42,6 +43,7 @@ from .core import (
                    move_distance,
                    move_outcome,
                    move_time,
+                   split_parallel,
                    split_to_blocks,
                    target_gain,
                    track_identity,
@@ -62,10 +64,11 @@ register_planner("cnn", kind="line")(_CNNPlanner)
 register_planner("cnn_policy", kind="rect")(_CNNPolicyPlanner)
 register_planner("cnn_flow", kind="rect")(_CNNFlowPlanner)
 
-__version__ = "2.4.0"
+__version__ = "2.5.0"
 
 __all__ = [
-    "Grid", "Target", "Axis", "RectMove", "LineMove", "legalize", "split_to_blocks",
+    "Grid", "Target", "Axis", "RectMove", "LineMove", "ParallelMove", "legalize",
+    "split_to_blocks", "split_parallel",
     "expand_to_block", "line_to_rect", "is_contiguous", "MoveOutcome", "move_outcome",
     "apply_move", "target_gain", "trim_to_carried", "track_identity", "Hardware",
     "DEFAULT_HARDWARE", "move_time", "CostWeights", "DEFAULT_WEIGHTS", "move_distance",
