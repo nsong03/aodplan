@@ -122,6 +122,16 @@ def run_physics(shots, workers, only=None):
     return pd.concat(rows, ignore_index=True)
 
 
+def _merge(path, raw, only):
+    """With --only, replace just those scenarios' rows in the existing results."""
+    if not only or not os.path.exists(path):
+        return raw
+    old = pd.read_csv(path)
+    order = list(dict.fromkeys(list(old["scenario"]) + list(raw["scenario"])))
+    raw = pd.concat([old[~old["scenario"].isin(only)], raw], ignore_index=True)
+    return raw.sort_values("scenario", key=lambda s: s.map(order.index), kind="stable")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--shots", type=int, default=20)
@@ -131,18 +141,14 @@ def main():
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     if a.physics:
-        raw = run_physics(a.shots, a.workers, a.only)
         path = os.path.join(OUT, "literature_physics_raw.csv")
-        if a.only and os.path.exists(path):          # replace those scenarios only
-            old = pd.read_csv(path)
-            order = list(dict.fromkeys(list(old["scenario"]) + list(raw["scenario"])))
-            raw = pd.concat([old[~old["scenario"].isin(a.only)], raw], ignore_index=True)
-            raw = raw.sort_values("scenario", key=lambda s: s.map(order.index), kind="stable")
+        raw = _merge(path, run_physics(a.shots, a.workers, a.only), a.only)
         raw.to_csv(path, index=False)
         summarize_physics(raw).to_csv(os.path.join(OUT, "literature_physics.csv"), index=False)
     else:
-        raw = run_fast(a.shots, a.workers, a.only)
-        raw.to_csv(os.path.join(OUT, "literature_fast_raw.csv"), index=False)
+        path = os.path.join(OUT, "literature_fast_raw.csv")
+        raw = _merge(path, run_fast(a.shots, a.workers, a.only), a.only)
+        raw.to_csv(path, index=False)
         s = summarize(raw)
         s.to_csv(os.path.join(OUT, "literature_fast.csv"), index=False)
         pd.set_option("display.width", 200)

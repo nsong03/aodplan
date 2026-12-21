@@ -184,12 +184,16 @@ _LIST = [
         "loading (Fig. 4).",
         _block((10, 10), 7, 7, 0.6, "harle2026_small", "10x10, central 7x7")),
     _sc("zhang2025_20x20",
-        _block((30, 30), 20, 20, 0.5, "zhang2025_20x20", "30x30 traps, top-left 20x20, 50% loading",
-               anchor="topleft"),
+        _block((20, 42), 20, 20, 0.5, "zhang2025_20x20",
+               "20x42 traps, left 20x20, 50% loading", anchor="topleft"),
         ["zhang2025_pcfa"], "Zhang et al. 2025",
-        "PCFA: 400-atom target in at most ~30 steps (abstract). The array size is not "
-        "in the abstract; 30x30 at 50% is our choice. Top-left because this package's "
-        "PCFA-style planner needs it.", None,
+        "PCFA: a 20x20 target typically in fewer than 30 steps (Sec. 4), 50% loading. "
+        "The paper's worked examples use an array as tall as the target and 2L + 2 "
+        "wide (6x14 for 6x6, 8x18 for 8x8), its rows compressed toward the target; "
+        "it does not give the array for the 20x20 runs, so 20x42 follows that rule. "
+        "Which end the target sits at is not stated; the left end here.",
+        _block((8, 18), 8, 8, 0.5, "zhang2025_small", "8x18, left 8x8 (the paper's example)",
+               anchor="topleft"),
         baselines=("assignment", "flow_fly")),
     _sc("li2025_32x32",
         _block((47, 47), 32, 32, 0.5, "li2025_32x32", "47x47 traps, central 32x32, 50% loading"),

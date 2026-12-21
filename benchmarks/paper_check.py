@@ -84,6 +84,17 @@ def main():
     add("Tian 2023", sc.name, "psca", "moves at 15 tweezers", "29.61",
         ops, "this package's port counts line moves (one shift each), not the paper's operations")
 
+    line_note = "this package's port counts line moves (one shift each), not the paper's steps"
+    sc = SCENARIOS["zhang2025_20x20"]
+    ops = [len(get_planner("zhang2025_pcfa").plan(g, t))
+           for g, t in shots(sc.task, max(10, n // 5))]
+    add("Zhang 2025", sc.name, "zhang2025_pcfa", "steps, 20x20 target", "typically < 30",
+        ops, line_note)
+    sc = SCENARIOS["li2025_32x32"]
+    ops = [len(get_planner("li2025_ppm").plan(g, t)) for g, t in shots(sc.task, max(10, n // 5))]
+    add("Li 2025", sc.name, "li2025_ppm", "steps, 1,024 atoms", "35 (abstract)", ops,
+        line_note + "; array size is our choice")
+
     sc = SCENARIOS["endres2016_1d"]
     ops = [len(get_planner("endres2016").plan(g, t)) for g, t in shots(sc.task, n)]
     add("Endres 2016", sc.name, "endres2016", "frequency sweeps", "1", ops)

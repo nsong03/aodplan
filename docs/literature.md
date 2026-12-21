@@ -46,7 +46,8 @@ and they are not reworked here.
 ## Do the reimplementations reproduce their papers?
 
 Where a paper states a number this package can compute on the same scenario
-(100 feasible shots, or 20 for the two largest):
+(100 feasible shots; 20 for PCA at N = 900, Sturm et al. and the three line-move
+ports):
 
 | Paper | Quantity | Paper | Here |
 |---|---|---|---|
@@ -59,6 +60,8 @@ Where a paper states a number this package can compute on the same scenario
 | Zhu 2024 | PCA captures, N = 900 | 225.2 (their fits) | 236.5 |
 | Sturm 2026 | median atoms per parallel move, 32x32 | 13 | 8 |
 | Tian 2023 | PSCA moves at 15 tweezers, 15x15 at 75% | 29.61 | 229 (line moves; see above) |
+| Zhang 2025 | PCFA steps, 20x20 target | typically < 30 | 440 (line moves) |
+| Li 2025 | PPM steps, 1,024 atoms | 35 | 360 (line moves; array our choice) |
 | Endres 2016 | frequency sweeps | 1 | 1 |
 
 The single-tweezer counts and PCA agree with their papers. The shortest-moves-first
@@ -67,6 +70,9 @@ full 20x20 square around the target; the ordering (it needs about 1.6 times
 compression's moves) is the paper's. `sturm2026` moves fewer atoms per
 operation than the experiment, which also redistributes atoms into bands for
 later rounds; its paper-op count is therefore an upper bound on theirs.
+The three line-move ports count every shift of every line; the papers count a
+step that moves many rows or columns at once, so those rows only show how far
+the ports are from the papers' parallelism.
 
 ## Results: fast model at the paper's scale
 
@@ -116,7 +122,7 @@ baselines (`net_fly` too where it is fast enough); all rows are in
 |  |  | `vala2005_bc` | 100% (26) | 43 | 118 | 8.5 |  |
 |  |  | `harle2026_genbalance` | 100% (26) | 122 | 139 | 10.8 |  |
 |  |  | `assignment` | 100% (26) | 71 | 81 | 6.7 |  |
-| `zhang2025_20x20` | 30x30, 400 sites, 50% | `zhang2025_pcfa` | 100% (30) | 622 | 681 | 73.0 | 17.8 |
+| `zhang2025_20x20` | 20x42, 400 sites, 50% | `zhang2025_pcfa` | 100% (26) | 438 | 470 | 54.3 | 19.4 |
 | `li2025_32x32` | 47x47, 1024 sites, 50% | `li2025_ppm` | 100% (30) | 367 | 535 | 69.8 | 41.8 |
 
 What the table says:
@@ -130,7 +136,7 @@ What the table says:
   `flow_fly`'s time on its 32x64 scenario, 1.25 on 16x32), bird (1.25, 1.33),
   Sturm et al. 2026 (1.37), ATLAS (1.65) and PPM (1.67). The single-tweezer
   algorithms need 1.2 to 4.2 times its time (LSAP1 on the checkerboard the least,
-  aro the most); Ebadi et al. 3.5, PCFA 4.1, PSCA 7.5, QRM 8.6 and the Tetris port
+  aro the most); PCFA 2.8, Ebadi et al. 3.5, PSCA 7.5, QRM 8.6 and the Tetris port
   7.3 to 11.3 times. The exception is the 1D chain, where
   `endres2016`'s one sweep (24 rigid blocks, 4.0 ms) beats `flow_fly` (106 ms;
   `flow_fly` was never tuned for a 1D array).
@@ -189,6 +195,7 @@ images included. All rows: `benchmarks/results/literature_physics.csv`.
 |  | `vala2005_bc` | 6 | 67% | 0.990 | 2.17 | 50 | 40.8 | 2.8 |  |
 |  | `harle2026_genbalance` | 6 | 100% | 1.000 | 1.83 | 44 | 35.7 | 1.5 |  |
 |  | `assignment` | 6 | 100% | 1.000 | 1.83 | 32 | 35.0 | 1.3 |  |
+| `zhang2025_20x20` (8x18, 64 sites) | `zhang2025_pcfa` | 5 | 80% | 0.994 | 2.00 | 76 | 49.8 | 2.4 | 100%, 28.9 |
 | `li2025_32x32` (16x16, 100 sites) | `li2025_ppm` | 6 | 100% | 1.000 | 1.67 | 52 | 39.5 | 2.3 | 100%, 34.5 |
 
 What the table says:
@@ -201,7 +208,9 @@ What the table says:
 * **What separates planners is loss.** The three earlier ports whose line moves
   legalize into hundreds of rigid moves fail: QRM-style `compression` (454 moves,
   35 atoms lost per shot, no shot filled), `wang2023_tetris` (490 moves, none
-  filled) and `psca` (110 moves, one shot in six filled).
+  filled) and `psca` (110 moves, one shot in six filled). The other two earlier
+  ports do better: `li2025_ppm` fills every shot, and `zhang2025_pcfa`, on the
+  paper's own 8x18 example, four of five.
 * **Of the 2.5 reimplementations, most fill every played shot**; those that miss
   some are the ones with the most moves or carried atoms: ATLAS and `ebadi2021`
   (four of six), Balance & Compact (four of six), red-rec, bird and PCA (five of
