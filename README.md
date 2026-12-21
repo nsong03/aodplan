@@ -44,6 +44,28 @@ atoms ([docs/physics.md](docs/physics.md)):
 6. image again and re-plan for the next feedback round;
 7. grade: fill, losses by cause, time, temperature, cost.
 
+## Two benchmarks
+
+**Preparation**: how fast can a planner fill an array from a random loading? Graded
+by either referee above (`Benchmark`, `PhysicsBenchmark`).
+
+**Operational** (`aodplan.ops`): can a planner keep a running machine supplied? A
+10,000-site machine runs Shor's algorithm for 15 on 12 surface-code patches of
+distance 11 and loses about five atoms per round. After each 1 ms round the planner
+has a fixed window of AOD time per band to move spares into the holes with sparse
+tone grids, without touching a live qubit. Losses, gates, refills and reloads are
+simulated round by round, moves are timed by the physics referee's transport table,
+and the logical error per round is extrapolated to the 202,752 rounds of the
+algorithm: the cost is the expected time to a correct answer. Parameters come from
+recent experiments (Bluvstein et al. 2025, Chiu et al. 2025, Manetsch et al. 2025):
+see [docs/operation.md](docs/operation.md).
+
+```python
+from aodplan import ops
+run = ops.Machine().run("staged", rounds=2000, warmup=200)
+run.summary()["tts_s"]          # expected seconds to a correct answer of Shor for 15
+```
+
 ## Install
 
 ```bash
@@ -169,6 +191,28 @@ Under the fast model, `flow_fly` is the cheapest planner on the full-size tasks:
 and 21% below on the 100 x 100 square (every shot), and 4.9% and 18.6% below
 `net_fly(c_kill=10)`.
 
+## Operational results
+
+Shor's algorithm for 15 on the projected machine, 8 paired shots of 2,000 rounds.
+Failures are the expected logical failures over the whole algorithm; the time is
+the expected time to a correct answer (run until it succeeds).
+
+| Planner | `shor15` (1 ms window): failures | time (min) | `shor15_fast` (0.75 ms): failures | time (min) |
+|---|---:|---:|---:|---:|
+| `staged` | **0.405** | **10.4** | **0.384** | **9.0** |
+| `examples/my_ops.py:nearest_then_gravity` | 0.453 | 11.0 | 1,263 | never |
+| `refill_lines` | 0.524 | 11.8 | 10.9 | 3 x 10^5 |
+| `refill_nearest` | 0.630 | 13.5 | 21,432 | never |
+
+With no missing atoms at all the code would expect about 0.39 failures (0.24 at
+p = 0.1%, plus the idling of the refill window), so `staged` loses almost nothing to
+the holes. It wins by keeping the lanes between the patches stocked from the
+reservoir; the planners that only refill empty the lanes and then reach 20-70 rows
+for every hole. With a shorter window the rounds are shorter and the algorithm
+faster, as long as the planner keeps up: `staged` does down to 0.65 ms, while the
+refill-only planners already fall behind at 0.85 ms (Tutorial 18). See
+[docs/results.md](docs/results.md#operational).
+
 ## Scaling up (AWS)
 
 ```bash
@@ -211,6 +255,12 @@ Your own planner:
 
 16. [From idea to a trained CNN](tutorials/16_adding_a_planner.ipynb)
 
+Operation:
+
+17. [A running machine](tutorials/17_a_running_machine.ipynb)
+18. [Replacing lost atoms while Shor's algorithm runs](tutorials/18_resorting_during_shor.ipynb)
+19. [The Operational benchmark](tutorials/19_the_operational_benchmark.ipynb)
+
 ## Layout
 
 ```
@@ -224,11 +274,16 @@ src/aodplan/
   rf/            tone programs (frequency and phase) and ghost tweezers
   env/           scheduler, episode (execution, feedback, grading), physics benchmark
   cnn/           FPGA-style networks: matching CNN and move policy, numpy/int8 inference
+  ops/           operation: machine layout, sparse tone-grid moves, transport table,
+                 hardware presets, Shor workload, operational referee, planners and
+                 the Operational benchmark
   viz.py         pictures and animations
-scripts/         evaluation, distillation (traces + training + comparison) for large runs
-examples/        a planner in a file of its own, to start from
+scripts/         evaluation, distillation (traces + training + comparison), the
+                 Operational benchmark, the transport table
+examples/        a Preparation planner and an operational planner in files of their own
 tests/           unit tests, pinned plans, golden numbers, tutorial runs
-docs/            rules, physics, planners, adding a planner, results, hardware notes
+docs/            rules, physics, planners, adding a planner, operation, results,
+                 hardware notes
 ```
 
 ## Tests
@@ -241,7 +296,8 @@ pytest -m slow           # full-size regression and all tutorials
 ## Versions
 
 * **v2 (this branch):** the physics referee, RF compilation, the CNN move policy,
-  rotated arrays, `flow_fly` and the add-a-planner workflow.
+  rotated arrays, `flow_fly` and the add-a-planner workflow; since 2.3, operation
+  and the Operational benchmark.
 * **v1** (branch `v1`): the fast-model test bench, ghost-tweezer model and matching
   CNN.
 

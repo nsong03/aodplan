@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aodplan"
-version = "2.2.0"
+version = "2.3.0"
 description = "A test bench for atom-rearrangement algorithms with crossed AODs, graded by simulated physics"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -32,7 +32,7 @@ dev = ["pytest>=7", "ruff>=0.4", "pandas>=2.0", "matplotlib>=3.7", "nbclient", "
 where = ["src"]
 
 [tool.setuptools.package-data]
-aodplan = ["cnn/weights/*.npz"]
+aodplan = ["cnn/weights/*.npz", "ops/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

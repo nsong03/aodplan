@@ -1,5 +1,38 @@
 # Changelog
 
+## 2.3.0 (2026-12-20)
+
+Operation: a running error-corrected machine that loses atoms every round, planners
+that replace them in real time, and a second benchmark. The benchmarks are now
+**Preparation** (fill an array: `Benchmark`, `PhysicsBenchmark`) and
+**Operational** (keep a running machine supplied: `ops.OperationalBenchmark`).
+
+- `aodplan.ops`: a 10,000-site machine (`MachineLayout.standard`): a loading zone,
+  a reservoir, 12 rotated surface-code patches of distance 11 with interleaved
+  ancillas, spare lanes between them, and four AOD bands.
+- `ops.Machine.run(planner, rounds)`: losses each round (common random numbers
+  across planners), transversal CNOTs between neighboring patches every logical
+  step, loss detection, the planner's refill moves within a window per band (moves
+  in the reservoir may run during the round), reloads, and a logical-error estimate
+  per round extrapolated to the whole algorithm (failures, success, wall-clock,
+  expected time to a correct answer).
+- `ops.GridMove`: sparse tone-grid moves (any rows x any columns), the moves an AOD
+  pair makes next to live qubits; an empty tweezer set down on an atom leaves it.
+- `ops.TransportTable` and `scripts/build_transport_table.py`: move durations and
+  losses measured by the physics referee's survival curves, at loss-free durations
+  where they are not much slower.
+- `ops.TODAY` and `ops.PROJECTED`: hardware parameters from Bluvstein et al. 2025,
+  Chiu et al. 2025, Manetsch et al. 2025 and others (docs/operation.md);
+  `ops.CodeModel` (logical error and code distance); `ops.ShorWorkload` and
+  `ops.shor_resources` (Shor's algorithm for an n-bit modulus, from Gidney and
+  Ekera 2021).
+- Operational planners `idle`, `refill_nearest`, `refill_lines`, `staged`; specs
+  and files as for Preparation planners (`ops.get_op_planner`); `ops.Budget`.
+- `ops.OperationalBenchmark`, tasks `shor15`, `shor15_fast`, `shor15_today`;
+  `scripts/operate.py`; tables work with `aodplan.benchmark.compare`.
+- `examples/my_ops.py`; docs/operation.md; tutorials 17-19.
+- `aodplan.planners.base.load_object` (the file and module import behind specs).
+
 ## 2.2.0 (2026-12-20)
 
 A new planner that beats `net_fly`, and a short path from a planner idea to a

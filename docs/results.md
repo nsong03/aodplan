@@ -1,5 +1,8 @@
 # Benchmark results
 
+Two benchmarks: **Preparation** (fill an array; the physics referee and the fast
+model below) and **Operational** (keep a running machine supplied; at the end).
+
 ## Under the physics referee (v2)
 
 Each planner played the same random loadings per task, as full episodes: 200 shots
@@ -222,3 +225,59 @@ a Hungarian solve. See [hardware.md](hardware.md) and Tutorial 8.
 **Planning is still slow.** `net_fly` takes about 20 s per shot in Python on these
 arrays, against about 1 s for the line planners. Making the planner fast enough to
 run between shots is the next step.
+
+
+## Operational
+
+Shor's algorithm for 15 (12 patches of distance 11, 202,752 rounds) on the projected
+machine (docs/operation.md), 8 paired shots of 2,000 rounds each (200 of warmup),
+seeds 0-7: every planner sees the same losses on a shot.
+
+```
+python scripts/operate.py --planners refill_nearest refill_lines staged \
+    examples/my_ops.py:nearest_then_gravity --task shor15 --shots 8 --workers 2 --baseline staged
+python scripts/operate.py ... --task shor15_fast
+```
+
+`shor15`, 1 ms refill window per band (rounds of 2.06 ms; 7.0 min of wall-clock time
+for the algorithm):
+
+| Planner | failures per run | paired diff vs `staged` | success | time to a correct answer (min) | holes open (data + ancilla) | moves per round | fewest spares |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `staged` | **0.405** | | **0.667** | **10.4** | 0.007 + 0.21 | 39.0 | 3,395 |
+| `nearest_then_gravity` | 0.453 | +0.049 ± 0.003 | 0.635 | 11.0 | 0.065 + 1.38 | 40.0 | 2,604 |
+| `refill_lines` | 0.524 | +0.119 ± 0.007 | 0.592 | 11.8 | 0.163 + 2.56 | 4.9 | 1,054 |
+| `refill_nearest` | 0.630 | +0.225 ± 0.085 | 0.533 | 13.5 | 0.139 + 2.86 | 5.0 | 1,030 |
+
+`shor15_fast`, 0.75 ms window (rounds of 1.81 ms; 6.1 min for the algorithm):
+
+| Planner | failures per run | success | time to a correct answer (min) | holes open |
+|---|---:|---:|---:|---:|
+| `staged` | **0.384** | **0.681** | **9.0** | 0.97 |
+| `refill_lines` | 10.9 | 2 x 10^-5 | 3 x 10^5 | 26.6 |
+| `nearest_then_gravity` | 1,263 | 0 | never | 28.0 |
+| `refill_nearest` | 21,432 | 0 | never | 196.5 |
+
+What the tables say:
+
+* With no missing atoms the code would expect 0.39 failures per run (0.24 at
+  p = 0.1% plus the idling of the 1 ms window). `staged` is within a few percent of
+  that: holes are refilled in the round they appear.
+* The refill-only planners empty the lanes in a few hundred rounds and then fetch
+  every atom from the reservoir, 20-70 rows away. A move then takes most of the
+  window, so 2-3 holes stay open per round. `nearest_then_gravity` keeps the bottom of
+  the reservoir full, which helps the first row of patches only.
+* Holes are scattered, so tone grids rarely fill more than one at a time:
+  `refill_lines` delivers 1.02 atoms per move. `staged` makes most of its 39 moves per
+  round restocking the lanes and the reservoir, several atoms at a time; the moves
+  inside the reservoir may run during the round, when the AODs would be idle.
+* A shorter window shortens the algorithm, as long as the planner keeps up.
+  `staged` keeps up down to 0.65 ms (8.9 min to a correct answer) and collapses at
+  0.55 ms (Tutorial 18). The open question is a planner that keeps up at 0.5 ms.
+* Today's machine (`shor15_today`) cannot run the algorithm: about 26 atoms are lost
+  per round, the refills settle with about 270 holes open, and at 0.5% physical
+  error d = 11 is far too small (d = 41 would be needed).
+
+The 2,000-round runs are a hundredth of the algorithm; the extrapolation assumes the
+steady state after the warmup holds. Logical errors come from a fit with a
+conservative rule for missing atoms, not from a decoder (docs/operation.md).

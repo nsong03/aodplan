@@ -6,6 +6,9 @@ Notebooks 9 to 14 build the physics referee piece by piece, covering the pitfall
 of crossed AODs along the way, and end with a CNN policy trained on `net_fly`.
 Most run in under a minute; 13 and 14 take a few minutes the first time, while
 they compute transport kernels (cached in `tutorials/kernels/` afterwards).
+Notebooks 1 to 16 are about **preparation**: filling an array. Notebooks 17 to 19
+are about **operation**: keeping a running error-corrected machine supplied while
+it loses atoms, and the Operational benchmark.
 
 | # | Notebook | You will learn |
 |---|---|---|
@@ -25,6 +28,9 @@ they compute transport kernels (cached in `tutorials/kernels/` afterwards).
 | 14 | [A CNN policy trained on net_fly](14_cnn_policy.ipynb) | imitating moves; training data from any planner; the policy against net_fly under both referees; FPGA speed |
 | 15 | [A diagonal array](15_a_diagonal_array.ipynb) | turning the array 45 degrees; row moves that ramp both AODs; speed limits along each lattice axis; why rectangles stop being tone grids; whole rearrangements |
 | 16 | [Your own planner, from idea to a trained CNN](16_adding_a_planner.ipynb) | a planner in a file; specs; `check_planner`; paired comparisons under both referees and how many shots they need; training a CNN on any planner; how `flow_fly` was built |
+| 17 | [A running machine](17_a_running_machine.ipynb) | today's and projected hardware and where the numbers come from; the size of Shor's algorithm for 15 and its code distance; a 10,000-site layout; sparse tone grids; how long a move takes; one round of losses and refills |
+| 18 | [Replacing lost atoms while Shor's algorithm runs](18_resorting_during_shor.ipynb) | three refill strategies over 1,500 rounds; what runs out first; extrapolating to the whole algorithm; how little AOD time the machine needs; why today's hardware cannot run it |
+| 19 | [The Operational benchmark](19_the_operational_benchmark.ipynb) | running the benchmark and reading it; what an operational planner sees; writing one in a file; open questions |
 
 To run them:
 
@@ -33,7 +39,8 @@ pip install -e ".[tutorials]"
 jupyter lab tutorials/
 ```
 
-Tutorial 6 saves its animation to `figures/`, Tutorial 8 its int8 weights, and
-Tutorial 16 writes `my_planners.py` and a tiny trained policy under `runs/`. The
+Tutorial 6 saves its animation to `figures/`, Tutorial 8 its int8 weights,
+Tutorial 16 writes `my_planners.py` and a tiny trained policy under `runs/`, and
+Tutorial 19 writes `my_ops.py`. The
 training demos in Tutorials 8, 14 and 16 need PyTorch (`pip install -e ".[cnn]"`);
 the rest of those notebooks does not.

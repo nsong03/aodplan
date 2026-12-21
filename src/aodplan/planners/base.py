@@ -171,8 +171,9 @@ def parse_spec(spec: str) -> tuple[str, dict]:
         raise ValueError(f"planner spec {spec!r}: values must be Python literals") from exc
 
 
-def _from_module(head: str, params: dict) -> Planner:
-    """The planner `attr` of ``"module:attr"`` or ``"path/file.py:attr"``."""
+def load_object(head: str):
+    """The object `attr` of ``"module:attr"`` or ``"path/file.py:attr"``, imported
+    on demand (a file is imported once per process)."""
     import hashlib
     import importlib
     import importlib.util
@@ -193,7 +194,13 @@ def _from_module(head: str, params: dict) -> Planner:
             spec.loader.exec_module(module)
     else:
         module = importlib.import_module(where)
-    obj = getattr(module, attr)
+    return getattr(module, attr)
+
+
+def _from_module(head: str, params: dict) -> Planner:
+    """The planner `attr` of ``"module:attr"`` or ``"path/file.py:attr"``."""
+    attr = head.rsplit(":", 1)[1]
+    obj = load_object(head)
     if isinstance(obj, Planner):
         if params:
             raise TypeError(f"{head} is a planner instance; it takes no parameters")
