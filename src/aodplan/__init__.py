@@ -64,7 +64,7 @@ register_planner("cnn", kind="line")(_CNNPlanner)
 register_planner("cnn_policy", kind="rect")(_CNNPolicyPlanner)
 register_planner("cnn_flow", kind="rect")(_CNNFlowPlanner)
 
-__version__ = "2.5.0"
+__version__ = "2.6.0"
 
 __all__ = [
     "Grid", "Target", "Axis", "RectMove", "LineMove", "ParallelMove", "legalize",

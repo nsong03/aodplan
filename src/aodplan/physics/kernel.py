@@ -23,7 +23,7 @@ import numpy as np
 
 from .dynamics import simulate_transport
 from .params import DEFAULT_CONFIG, PhysicsConfig
-from .trajectory import make_path
+from .trajectory import PROFILES, make_path
 
 __all__ = ["TransportKernel", "KernelCache", "canonical_shift", "quantize_duration"]
 
@@ -91,11 +91,12 @@ class TransportKernel:
 
 def build_kernel(kind: str, dr: int, dc: int, duration: float,
                  config: PhysicsConfig = DEFAULT_CONFIG, n_atoms: int | None = None,
-                 temps=None, seed: int = 0) -> TransportKernel:
-    """Run the Monte Carlo for one motion class."""
+                 temps=None, seed: int = 0, profile: str = "min_jerk") -> TransportKernel:
+    """Run the Monte Carlo for one motion class (ramp `profile`, minimum jerk by
+    default)."""
     temps = np.asarray(temps if temps is not None else config.numerics.kernel_temps, float)
     n = n_atoms or config.numerics.kernel_atoms
-    path = make_path(dr, dc, kind, duration)
+    path = make_path(dr, dc, kind, duration, profile)
     res = simulate_transport(path, np.repeat(temps, n), config, rng=seed)
     alive = res.survived.reshape(len(temps), n)
     t_out = res.temperature_out.reshape(len(temps), n)
@@ -113,14 +114,20 @@ class KernelCache:
     config    : the physics configuration (part of the disk key).
     directory : where to keep kernels between runs (None: memory only). The
                 AODPLAN_KERNEL_DIR environment variable sets a default.
+    profile   : the ramp profile of every path (part of the disk key unless it is
+                the default, minimum jerk).
     """
 
     def __init__(self, config: PhysicsConfig = DEFAULT_CONFIG, directory=None,
-                 n_atoms: int | None = None):
+                 n_atoms: int | None = None, profile: str = "min_jerk"):
+        if profile not in PROFILES:
+            raise ValueError(f"profile must be one of {tuple(PROFILES)}, got {profile!r}")
         self.config = config
         self.n_atoms = n_atoms
+        self.profile = profile
         directory = directory or os.environ.get("AODPLAN_KERNEL_DIR")
-        self.directory = (FsPath(directory) / f"v{MODEL_VERSION}_{config.key()}"
+        tag = "" if profile == "min_jerk" else f"_{profile}"
+        self.directory = (FsPath(directory) / f"v{MODEL_VERSION}_{config.key()}{tag}"
                           if directory else None)
         if self.directory:
             self.directory.mkdir(parents=True, exist_ok=True)
@@ -141,7 +148,8 @@ class KernelCache:
         if self.directory and self._file(key).exists():
             k = TransportKernel.from_npz(self._file(key))
         else:
-            k = build_kernel(kind, dr, dc, duration, self.config, self.n_atoms)
+            k = build_kernel(kind, dr, dc, duration, self.config, self.n_atoms,
+                             profile=self.profile)
             self.built += 1
             if self.directory:
                 tmp = self._file(key).with_suffix(".tmp.npz")

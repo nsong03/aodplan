@@ -11,7 +11,7 @@ pass: slow passes are adiabatic and leave little energy behind. A pass closer th
 `Losses.collision_distance` is not a kick but a capture, and the static atom is lost.
 
 The closest approach of a tweezer to a site is found on each straight segment of
-the path; the speed there comes from the minimum-jerk profile (zero at waypoints).
+the path; the speed there comes from the path's ramp profile (zero at waypoints).
 """
 
 from __future__ import annotations
@@ -19,12 +19,12 @@ from __future__ import annotations
 import numpy as np
 
 from .params import DEFAULT_CONFIG, KB, PhysicsConfig
-from .trajectory import Path, min_jerk
+from .trajectory import PROFILES, Path
 
 __all__ = ["closest_approach", "pass_heating", "static_disturbance"]
 
 _TAU = np.linspace(0, 1, 2001)
-_S = min_jerk(_TAU)[0]
+_S = {name: prof(_TAU)[0] for name, prof in PROFILES.items()}
 
 
 def closest_approach(path: Path, sites_rc: np.ndarray, pitch: float):
@@ -38,8 +38,8 @@ def closest_approach(path: Path, sites_rc: np.ndarray, pitch: float):
         L2 = float(d @ d)
         lam = np.clip(((sites - a) @ d) / L2, 0.0, 1.0)
         dist = np.linalg.norm(sites - (a + lam[:, None] * d), axis=1) * pitch
-        tau = np.interp(lam, _S, _TAU)
-        speed = np.sqrt(L2) * pitch * min_jerk(tau)[1] / T
+        tau = np.interp(lam, _S[path.profile], _TAU)
+        speed = np.sqrt(L2) * pitch * PROFILES[path.profile](tau)[1] / T
         better = dist < best_d
         best_d[better] = dist[better]
         best_u[better] = speed[better]

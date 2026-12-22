@@ -22,7 +22,8 @@ from . import beam
 from .params import DEFAULT_CONFIG, KB, PhysicsConfig
 from .trajectory import Path
 
-__all__ = ["TransportResult", "sample_thermal", "nearby_static_sites", "simulate_transport"]
+__all__ = ["TransportResult", "sample_thermal", "nearby_static_sites", "simulate_transport",
+           "simulate_depth_change"]
 
 
 @dataclass
@@ -197,3 +198,42 @@ def simulate_transport(path: Path, temperatures, config: PhysicsConfig = DEFAULT
     if record:
         trace = {k: np.asarray(val) for k, val in trace.items()}
     return TransportResult(survived, e_in, e_out, max_def, max_ast, trace)
+
+
+def simulate_depth_change(depth, duration: float, temperatures,
+                          config: PhysicsConfig = DEFAULT_CONFIG, rng=None) -> TransportResult:
+    """Atoms in a tweezer that stays put while its depth changes.
+
+    depth        : function t (s) -> depth relative to the configured U0, for t in
+                   [0, duration]; it should end at 1 (survival and temperature are
+                   judged in the full-depth trap). A dip from a phase jump, a flicker
+                   or an amplitude ramp, for example (`aodplan.rf.correction`).
+    temperatures : initial temperature of each atom (K); an int n means n atoms at
+                   the configured initial temperature.
+    Returns a `TransportResult` (no focal shifts, no static traps): survived means
+    still bound at the end.
+    """
+    rng = np.random.default_rng(rng)
+    if np.isscalar(temperatures) and float(temperatures).is_integer() and temperatures >= 1:
+        temperatures = np.full(int(temperatures), config.losses.initial_temperature)
+    pos, vel, e_in = sample_thermal(temperatures, config, rng)
+    m, tw = config.mass, config.tweezer
+    dt0 = 2 * np.pi / tw.radial_frequency(m) / config.numerics.steps_per_period
+    n_steps = max(8, int(np.ceil(duration / dt0)))
+    dt = duration / n_steps
+
+    def accel(r, t):
+        f, _ = beam.force(r, 0.0, 0.0, tw, depth=tw.depth * float(depth(t)))
+        return f / m
+
+    r, v = pos.copy(), vel.copy()
+    a = accel(r, 0.0)
+    for k in range(1, n_steps + 1):
+        r += v * dt + 0.5 * a * dt * dt
+        a_new = accel(r, k * dt)
+        v += 0.5 * (a + a_new) * dt
+        a = a_new
+    e_bound = 0.5 * m * (v**2).sum(1) + beam.potential(r, tw=tw)
+    survived = e_bound < 0
+    e_out = np.where(survived, e_bound + tw.depth, np.nan)
+    return TransportResult(survived, e_in, e_out, 0.0, 0.0, None)

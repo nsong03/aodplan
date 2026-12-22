@@ -8,7 +8,8 @@ Most run in under a minute; 13 and 14 take a few minutes the first time, while
 they compute transport kernels (cached in `tutorials/kernels/` afterwards).
 Notebooks 1 to 16 are about **preparation**: filling an array. Notebooks 17 to 20
 are about **operation**: keeping a running error-corrected machine supplied while
-it loses atoms, and the Operational benchmark.
+it loses atoms, and the Operational benchmark. Notebook 21 runs published algorithms
+on their own scenarios, and notebook 22 is about the RF drive itself.
 
 | # | Notebook | You will learn |
 |---|---|---|
@@ -33,6 +34,7 @@ it loses atoms, and the Operational benchmark.
 | 19 | [The Operational benchmark](19_the_operational_benchmark.ipynb) | running the benchmark and reading it; what an operational planner sees; writing one in a file; open questions |
 | 20 | [An operational planner near the bound](20_a_planner_near_the_bound.ipynb) | where a refill planner loses time; bounds no planner can beat; refills as a knapsack; lines of holes; valuing spare sites; collision-free column shifts; how close `relay` gets |
 | 21 | [Published algorithms on their own scenarios](21_published_algorithms.ipynb) | the scenario registry; one paper close up (compact targets); what a parallel paper's move is and how it is legalized; all scenarios against `flow_fly`; the physics referee; a scenario of your own |
+| 22 | [Driving the AODs: phases, amplitudes and continuity](22_driving_the_aods.ipynb) | tone programs as samples; the crest factor, Schroeder phases and iterative clipping; why a rigid sweep keeps it; correcting the RF chain's phase; the AOD band; equalizing a crossed-AOD grid with camera feedback and its separable floor; holding depth through a sweep; phase jumps, the aperture time and heating; ramp shapes under the chirp lens |
 
 To run them:
 

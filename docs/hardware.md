@@ -1,6 +1,6 @@
 # The hardware layer
 
-Two models of the hardware around the planner. Neither changes the move rules or the
+Three models of the hardware around the planner. None changes the move rules or the
 cost in [rules.md](rules.md).
 
 ## Ghost tweezers (`aodplan.waveform`)
@@ -31,16 +31,56 @@ real tweezer. Schroeder phases keep the strongest ghost near -30 dB at any block
 
 **Exposure.** All tones on an axis are swept together during a move, so the ghost
 pattern moves rigidly with the aperture. In transit the aperture flies half a site
-off the lattice, and its ghosts fall between atoms: a ghost half a site from an atom
-delivers about 9 × 10⁻⁴ of its light for a 0.8 µm tweezer radius at 3 µm pitch.
-`ghost_exposure` therefore counts light at pickup and drop-off only, for atoms
-outside the aperture, and carries each atom's dose with it when it moves.
+off the lattice, and its ghosts fall between atoms: a ghost passing half a site
+(1.5 µm) from an atom puts about 2% of its peak intensity on it for the 1.1 µm
+waist, and the ghost itself is about 10⁻³ of a tweezer, so at closest approach the
+atom sees about 2 × 10⁻⁵ of a tweezer's intensity, and only briefly, against about
+10⁻³ for the whole of a pickup or drop-off. `ghost_exposure` therefore
+counts light at pickup and drop-off only, for atoms outside the aperture, and
+carries each atom's dose with it when it moves.
 
 **Units and limits.** Dose is in units of one full tweezer for one pickup or
 drop-off. The model gives ghost positions and relative intensities. It does not
 convert dose into heating or loss, which depend on trap depth, wavelength and
-switching speed. It assumes the tones sit on the lattice comb (whole or half sites)
-and ignores the RF passband edges and frequency-dependent diffraction efficiency.
+switching speed. It assumes the tones sit on the lattice comb (whole or half sites).
+By default it ignores the RF passband edges and the frequency-dependent diffraction
+efficiency; `axis_spectrum(..., amps=, efficiency=)` takes tone amplitudes and an
+efficiency curve.
+
+## The RF drive (`aodplan.rf.correction`)
+
+Tools for playing tone programs well. Tutorial 22 walks through them.
+
+* **Crest factor.** `crest_factor` and `papr_db` measure a set of tone phases (peak
+  over RMS voltage of the real RF signal: √2 for one tone, √(2N) for N tones in
+  phase). Schroeder phases give 5.5-6 dB of PAPR at any N; `optimize_phases`
+  (iterative clipping, Van der Ouderaa, Schoukens and Renneboog,
+  [IEEE Trans. Instrum. Meas. 37, 145 (1988)](https://doi.org/10.1109/19.2684))
+  gives 4.2-4.7 dB, which weakens the strongest ghost by 1-4.5 dB in the saturation
+  model. `minimize_ghosts` searches phases against that model's ghosts directly.
+* **The sweep keeps it.** Every tone of an axis is swept by the same offset, which
+  multiplies the envelope by a common phase, so the crest factor (and the ghosts)
+  are the same throughout a move as at rest.
+* **Chain phase response.** A phase psi(f) added by the RF chain scrambles the
+  chosen phases unless it is linear in f (a delay). Measure it and program
+  phi_k - psi(f_k).
+* **Efficiency and equalization.** `DiffractionEfficiency` models an AOD's
+  efficiency curve (Bragg roll-off, tilt, ripple; illustrative defaults for a 75 MHz,
+  30 MHz-band deflector). `equalize` is the open-loop correction a_k ~ 1/√η(f_k).
+  `feedback_equalize` corrects each AOD's amplitudes from measured tweezer
+  intensities by fitting them with a product r_i c_j. A crossed pair can only make
+  product patterns, so the non-product part of the non-uniformity stays:
+  `separable_floor` computes that limit from one image.
+* **Depth through a sweep.** `AxisProgram.samples(t, efficiency=...)` lets each
+  tone's amplitude follow its frequency so its diffracted power, and the trap depth,
+  stay constant (weak-drive limit; needs headroom in the RF chain).
+* **Phase continuity.** A jump in an RF phase crosses the optical beam in the
+  aperture time 2R/v (`aperture_time`, 4.7 µs with the default optics, about half a
+  radial trap period). Meanwhile the beam's two parts focus with different phases:
+  the tweezer swings sideways (or splits into two lobes, for a jump of π)
+  (`phase_jump_field`). `simulate_phase_jump` follows atoms through that: one jump of
+  π/2 heats atoms at 15 µK to about 290 µK, too hot for a static trap half as deep.
+  The tone programs here are phase-continuous by construction.
 
 ## A CNN for the FPGA (`aodplan.cnn`)
 

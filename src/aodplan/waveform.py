@@ -71,14 +71,14 @@ class AODDrive:
                   "random".
     seed        : seed for "random" phases.
     waist_sites : 1/e^2 intensity radius of one tweezer, in lattice spacings
-                  (0.8 um / 3 um by default). Used for pictures and for light that
-                  falls between sites.
+                  (1.1 um / 3 um by default, the physics referee's waist). Used for
+                  pictures only.
     """
 
     im3_dbc: float = -30.0
     phases: str = "schroeder"
     seed: int = 0
-    waist_sites: float = 0.8 / 3.0
+    waist_sites: float = 1.1 / 3.0
 
     def __post_init__(self):
         if self.phases not in PHASE_RULES:
@@ -191,12 +191,18 @@ class AxisSpectrum:
         return float(i.min() / i.max())
 
 
-def axis_spectrum(positions, drive: AODDrive = DEFAULT_DRIVE, phases=None) -> AxisSpectrum:
+def axis_spectrum(positions, drive: AODDrive = DEFAULT_DRIVE, phases=None, amps=None,
+                  efficiency=None) -> AxisSpectrum:
     """Output spectrum of one AOD axis driven with tones at `positions`.
 
-    positions : tone positions in lattice sites. Half-integers are allowed (a
-                tweezer between sites, as in transit).
-    phases    : optional explicit tone phases; by default `drive.phases` decides.
+    positions  : tone positions in lattice sites. Half-integers are allowed (a
+                 tweezer between sites, as in transit).
+    phases     : optional explicit tone phases; by default `drive.phases` decides.
+    amps       : optional relative tone amplitudes (rescaled to the same total RF
+                 power as equal tones); by default all equal.
+    efficiency : optional function position (sites) -> diffraction efficiency,
+                 applied to every output line's intensity after the mixing
+                 (`aodplan.rf.correction.DiffractionEfficiency.at_sites`).
     """
     pos = np.asarray(positions, dtype=float).ravel()
     if pos.size == 0:
@@ -209,8 +215,14 @@ def axis_spectrum(positions, drive: AODDrive = DEFAULT_DRIVE, phases=None) -> Ax
     n = pos.size
     if phases is None:
         phases = tone_phases(n, drive.phases, drive.seed)
+    rel = np.ones(n) if amps is None else np.abs(np.asarray(amps, float).ravel())
+    if rel.shape != (n,) or not np.all(rel > 0):
+        raise ValueError("amps must be one positive number per tone")
+    rel = rel / np.sqrt(np.mean(rel**2))
     a = _two_tone_level(drive.im3_dbc) * np.sqrt(2.0 / n)  # same RF power as 2 tones
-    out_pos, amp = _spectrum(grid_pos, np.full(n, a), np.asarray(phases, float))
+    out_pos, amp = _spectrum(grid_pos, a * rel, np.asarray(phases, float))
+    if efficiency is not None:
+        amp = amp * np.sqrt(np.asarray(efficiency(out_pos / 2.0), float))
     commanded = np.isin(out_pos, grid_pos)
     amp = amp / np.abs(amp[commanded]).mean()
     return AxisSpectrum(out_pos / 2.0, amp, commanded)

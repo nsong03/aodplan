@@ -1,5 +1,40 @@
 # Changelog
 
+## 2.6.0 (2026-12-21)
+
+The RF drive, ramp shapes, and a review from the point of view of an experimentalist
+testing movement protocols on two crossed AODs.
+
+- `aodplan.rf.correction`: crest factor and PAPR of a tone comb; phases by iterative
+  clipping (`optimize_phases`, Van der Ouderaa, Schoukens and Renneboog 1988) and
+  by search against the ghost model (`minimize_ghosts`); a model AOD efficiency
+  curve (`DiffractionEfficiency`); open-loop equalization (`equalize`); camera
+  feedback for a crossed pair (`feedback_equalize`) and the limit per-axis
+  amplitudes can reach (`separable_fit`, `separable_floor`); the AOD aperture time,
+  the focal field while an RF phase jump crosses the beam (`phase_jump_depth`,
+  `phase_jump_field`) and a Monte Carlo of the atoms through it
+  (`simulate_phase_jump`); `sites_in_band`.
+- Tone programs: per-tone amplitudes (`AxisProgram.amplitude`), synthesized samples
+  (`AxisProgram.samples`, optionally with amplitudes that follow frequency to hold
+  the trap depth across an efficiency curve), and the band a move or plan uses
+  (`frequency_range`).
+- Ramp profiles (`physics.PROFILES`: minimum jerk, cycloidal, cosine, cubic,
+  constant acceleration, linear) for paths, transport simulations, kernels
+  (`KernelCache(profile=...)`) and RF programs. The referee keeps minimum jerk.
+  Under the chirp lens the cubic and cosine ramps keep every atom 5 to 15% sooner,
+  because their peak speed is lower.
+- `physics.simulate_depth_change`: atoms in a static tweezer whose depth changes
+  (dips, flicker, release and recapture).
+- `waveform.axis_spectrum` takes tone amplitudes and an efficiency curve. The ghost
+  pictures use the physics referee's 1.1 µm waist (they used 0.8 µm).
+- Tutorial 22: driving the AODs (samples, crest factor, a rigid sweep keeps it,
+  chain phase response, the AOD band, equalization and its separable floor, depth
+  through a sweep, phase jumps and the aperture time, ramp shapes).
+- Docs: units and conventions (docs/physics.md); the RF drive (docs/hardware.md);
+  the AOD band limit and the ideal RF drive listed as simplifications; Lu, Song et
+  al. cited as Optica Quantum 4, 241 (2026). `CITATION.cff` uses a valid schema
+  version (1.2.0) and cites that paper.
+
 ## 2.5.0 (2026-12-21)
 
 Nineteen more published rearrangement algorithms, each benchmarked on the scenario

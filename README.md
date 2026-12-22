@@ -97,7 +97,7 @@ See [Adding a planner](#adding-a-planner).
 
 ## What the physics says about crossed AODs
 
-Defaults follow Lu, Song *et al.*, arXiv:2510.11451: 87Rb, 808 nm, U0 = h·20 MHz,
+Defaults follow Lu, Song *et al.*, [Optica Quantum 4, 241 (2026)](https://doi.org/10.1364/opticaq.583554): 87Rb, 808 nm, U0 = h·20 MHz,
 w0 = 1.1 µm, F = 6.5 mm, v = 650 m/s.
 
 * **Chirps are lenses.** Each axis's focus shifts by (F/v) × tweezer speed: here
@@ -108,7 +108,8 @@ w0 = 1.1 µm, F = 6.5 mm, v = 650 m/s.
   astigmatism. Ramping them in opposite directions gives pure astigmatism.
 * **Reach diagonal targets diagonally.** Going to a site 30 µm away in both x and y,
   driving both AODs at once keeps every atom in 150 µs. The L-path (one axis, then
-  the other) needs 300 µs.
+  the other) needs 300 µs (Tutorial 11's grid of durations; 140 and 270 µs on a
+  10 µs grid).
 * **Which is gentler depends on the distance.** At equal path length and duration,
   long moves (60 µm and more) survive far better when both AODs are ramped: 120 µm
   in 200 µs keeps every atom, against none when one AOD is ramped. One ramped AOD
@@ -126,6 +127,24 @@ w0 = 1.1 µm, F = 6.5 mm, v = 650 m/s.
   from sites. Static traps as deep as the moving tweezer pull atoms out of them.
 * **The physical speed limit** is two and a half to almost four times slower than
   the fast model's time law, and moving faster loses atoms and forces extra rounds.
+* **Ramp shape.** Because the lens grows with speed, a frequency ramp with a lower
+  peak speed than minimum jerk (cubic, cosine) keeps every atom 5 to 15% sooner,
+  despite its jump in acceleration (`make_path(..., profile=...)`).
+
+## What the RF drive needs
+
+* **Phases.** Schroeder phases hold the peak-to-average power ratio of N tones near
+  5.6 dB; iterative clipping (`rf.correction.optimize_phases`) gets 4.2 to 4.7 dB and
+  weaker ghosts. Because every tone of an axis is swept together, phases chosen at
+  rest stay good through the move.
+* **Amplitudes.** Across a 30 MHz band (about 80 sites at 371 kHz per site) the
+  diffraction efficiency varies by tens of percent. Camera feedback on each AOD's
+  amplitudes (`feedback_equalize`) removes all of the non-uniformity that is a
+  product of a row and a column factor, and no more (`separable_floor`).
+* **Continuity.** A jump in an RF phase crosses the beam in the AOD's aperture time
+  (4.7 µs, about half a radial trap period) and swings the tweezer sideways: one
+  jump of π/2 heats atoms from 15 µK to about 290 µK. The tone programs here are
+  phase-continuous; an AWG sequence must carry its phases over too.
 
 ## Planners
 
@@ -278,6 +297,10 @@ Published algorithms:
 
 21. [Published algorithms on their own scenarios](tutorials/21_published_algorithms.ipynb)
 
+The RF drive:
+
+22. [Driving the AODs: phases, amplitudes and continuity](tutorials/22_driving_the_aods.ipynb)
+
 ## Layout
 
 ```
@@ -288,7 +311,8 @@ src/aodplan/
   benchmark.py   tasks and the fast-model benchmark
   physics/       parameters, astigmatic tweezer, trajectories, Monte Carlo, kernels,
                  near-pass heating
-  rf/            tone programs (frequency and phase) and ghost tweezers
+  rf/            tone programs (frequency, phase, amplitude, ramp), ghost tweezers,
+                 phase and amplitude correction, phase-jump heating
   env/           scheduler, episode (execution, feedback, grading), physics benchmark
   cnn/           FPGA-style networks: matching CNN and move policy, numpy/int8 inference
   ops/           operation: machine layout, sparse tone-grid moves, transport table,
@@ -299,8 +323,8 @@ scripts/         evaluation, distillation (traces + training + comparison), the
                  Operational benchmark, the transport table
 examples/        a Preparation planner and an operational planner in files of their own
 tests/           unit tests, pinned plans, golden numbers, tutorial runs
-docs/            rules, physics, planners, adding a planner, operation, results,
-                 published algorithms, hardware notes
+docs/            rules, physics (with units and conventions), planners, adding a
+                 planner, operation, results, published algorithms, hardware notes
 ```
 
 ## Tests
@@ -315,7 +339,8 @@ pytest -m slow           # full-size regression and all tutorials
 * **v2 (this branch):** the physics referee, RF compilation, the CNN move policy,
   rotated arrays, `flow_fly` and the add-a-planner workflow; since 2.3, operation
   and the Operational benchmark; since 2.4, `relay`; since 2.5, 19 more published
-  algorithms and their papers' scenarios.
+  algorithms and their papers' scenarios; since 2.6, ramp profiles and RF drive
+  control (phases, equalization, phase continuity).
 * **v1** (branch `v1`): the fast-model test bench, ghost-tweezer model and matching
   CNN.
 

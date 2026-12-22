@@ -1,7 +1,8 @@
 """Physical parameters of the rearrangement hardware, in SI units.
 
 Defaults follow Lu, Song et al., "Astigmatism-free 3D optical tweezer control for
-rapid atom rearrangement", arXiv:2510.11451: 87Rb in 808 nm tweezers of depth
+rapid atom rearrangement", Optica Quantum 4, 241 (2026), doi:10.1364/opticaq.583554
+(arXiv:2510.11451): 87Rb in 808 nm tweezers of depth
 h x 20 MHz, waist 1.1 um, objective focal length 6.5 mm and an AOD acoustic velocity
 of 650 m/s (which gives the paper's 8.1 um per MHz). The lattice pitch (3 um), the
 loss channels and the initial temperature are typical values; change them to match

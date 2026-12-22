@@ -5,7 +5,7 @@ lens, and in the tweezer plane its focus shifts along the beam by
 
     Z_x = s_x (F / v) dX/dt,      Z_y = s_y (F / v) dY/dt
 
-(Lu, Song et al., arXiv:2510.11451), where F is the objective focal length, v the
+(Lu, Song et al., Optica Quantum 4, 241 (2026)), where F is the objective focal length, v the
 acoustic velocity, dX/dt the tweezer velocity along that axis and s = +-1 a sign set
 by the AOD orientation. Equal shifts are a plain defocus; unequal shifts are
 astigmatism. The trap potential of a beam with foci at z = Z_x (for its x profile)

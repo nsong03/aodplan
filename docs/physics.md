@@ -2,7 +2,25 @@
 
 Version 2 grades a planner by simulating what its plan does to the atoms. The fast
 model of v1 (`aodplan.simulate`, [rules.md](rules.md)) stays available for quick
-tests. Tutorials 9 to 15 walk through everything here.
+tests. Tutorials 9 to 15 walk through everything here, and Tutorial 22 the RF drive.
+
+## Units and conventions
+
+* **Physics in SI.** Lengths in m, times in s, frequencies in Hz, energies in J,
+  temperatures in K. A trap depth is given in frequency units (`Tweezer.depth_hz`,
+  depth = h × depth_hz). Result tables quote ms, µs and µK.
+* **Planners in lattice sites.** Sites are (row, col). `RectMove(r0, c0, M, N, dr, dc)`
+  lifts the M rows × N columns whose top-left site is (r0, c0) and shifts them by dr
+  rows and dc columns.
+* **AOD frame.** The column AOD moves tweezers along x, the row AOD along y. With
+  `Lattice(angle=0)`, site (r, c) sits at x = c × pitch, y = r × pitch; see
+  [Array orientation](#array-orientation) for turned arrays.
+* **RF.** Site (0, 0) sits at `AOD.center_frequency` on both axes, and frequency
+  rises with x and y at `rf.hz_per_site()` per site (371 kHz by default:
+  f = f_center + x / (λF/v)). A real array should be centred in the AOD's band
+  (Tutorial 22).
+* **Temperatures.** E / (3 k_B) above the trap bottom in the 3D transport model;
+  E / (2 k_B) in the 2D focal-plane model of phase jumps (`rf.correction`).
 
 ## Workflow of one shot
 
@@ -29,7 +47,7 @@ split by shot and merged.
 ## Optics of the moving tweezer
 
 * **Position.** X = (λF/v) f per axis. Defaults (Lu, Song *et al.*,
-  arXiv:2510.11451): λ = 808 nm, F = 6.5 mm, v = 650 m/s, so 8.08 µm per MHz, and
+  Optica Quantum 4, 241 (2026)): λ = 808 nm, F = 6.5 mm, v = 650 m/s, so 8.08 µm per MHz, and
   371 kHz per 3 µm site.
 * **Chirp lens.** A chirping AOD is a cylindrical lens. In the tweezer plane the
   focus of that axis shifts along the beam by Z = s (F/v) dX/dt, with s = ±1 set by
@@ -79,7 +97,14 @@ the trap bottom. The static traps at the move's own start and end sites are left
 out; the handoffs there are their own loss channel.
 
 **Paths** (`physics.trajectory`) are piecewise minimum-jerk with rest at every
-waypoint. Segment durations scale as √length.
+waypoint. Segment durations scale as √length. Other ramp profiles (`PROFILES`:
+cycloidal, cosine, cubic, constant acceleration, linear) are available for
+single-move studies through `make_path(..., profile=...)`, `simulate_transport`,
+`build_kernel` and `KernelCache(profile=...)`, and RF programs follow the path's
+profile. Under the chirp lens the peak speed sets the loss on fast moves, so ramps
+with a lower peak speed than minimum jerk (cubic 1.5, cosine 1.57, minimum jerk
+1.875 times the mean) keep every atom 5 to 15% sooner (Tutorial 22). The scheduler
+and the episode use minimum jerk.
 
 * `"L"`: lift half a site diagonally, column leg, row leg, set down. The legs run
   between rows and columns, 1.5 µm from the sites.
@@ -148,7 +173,14 @@ on disk (one JSON file per configuration, merged across processes).
 * The lens follows the instantaneous chirp. There is no acoustic transit delay or
   aperture averaging.
 * The tweezer power is constant. There is no diffraction-efficiency variation
-  across the band and no RF passband edge.
+  across the band and no RF passband edge in the referee; `rf.correction` models
+  both for analysis (Tutorial 22).
+* Tones are not checked against the AODs' bandwidth. At 371 kHz per site, a 30 MHz
+  band holds about 80 sites per axis (`rf.correction.sites_in_band`);
+  `WaveformProgram.frequency_range()` reports the band a plan needs.
+* The RF drive is ideal: phases continuous, no chain phase response. What a phase
+  jump does to the atoms is analysed in `rf.correction` (Tutorial 22), not fed into
+  the referee.
 * Handoffs are a fixed survival and heating, not simulated.
 * Static atoms feel passing tweezers through the impulse approximation, not a full
   simulation.
