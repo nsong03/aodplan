@@ -1,37 +1,49 @@
 # aodplan
 
-Plan, simulate and compare atom rearrangement with acousto-optic deflectors (AODs).
+aodplan is a Python package for studying how to sort neutral atoms into a defect-free array
+with moving optical tweezers. It contains rearrangement algorithms, a simulation of the
+acousto-optic deflectors (AODs) that carry the atoms, and benchmarks that put the two
+together.
 
 ![Atoms being sorted into the bottom of a 50 x 200 array](tutorials/figures/net_fly_storage_zone.gif)
 
-Optical tweezers load atoms at random, with about half the sites filled. Before an
-experiment, atoms have to be moved into a defect-free pattern. aodplan is a Python
-package for working on that step:
+*A 50 × 200 array, loaded at random, being sorted into its bottom 20 rows.*
 
-* 33 rearrangement algorithms, most of them reimplemented from published papers;
-* a simulation of the moves: RF waveforms, moving tweezers, atom heating and loss;
-* two kinds of hardware: a crossed AOD pair, and four AODs that cancel the chirp lens;
-* benchmarks that run every algorithm on the same random loadings.
+## Background
 
-Everything here is simulation. Nothing has been calibrated against, or run on, a
-specific experiment.
+Neutral-atom experiments hold single atoms in arrays of optical tweezers, which are tightly
+focused laser beams. Loading is random: each tweezer ends up with one atom or none, and only
+about half of them are filled. Most experiments need a block of sites with no gaps, so
+every run starts with the same three steps:
 
-## Contents
+1. **Image** the array to see which sites are filled (about 10 ms).
+2. **Plan** a list of moves that fills the target sites with the atoms that are there.
+3. **Move** the atoms with a second set of tweezers, steered by AODs (about 0.1 ms or more
+   per move).
 
-[Install](#install) ·
-[Quick start](#quick-start) ·
-[Physical limitations of crossed AODs](#physical-limitations-of-crossed-aods) ·
-[Four-AOD architecture](#four-aod-architecture) ·
-[RF waveforms](#rf-waveforms) ·
-[Implemented algorithms](#implemented-rearrangement-algorithms) ·
-[Add your own](#how-to-add-a-custom-algorithm) ·
-[Simulation](#how-the-simulation-works) ·
-[Results](#results) ·
-[Refilling lost atoms](#refilling-lost-atoms) ·
-[Assumptions](#assumptions-and-limits) ·
-[Tutorials](#tutorials)
+Some atoms are lost along the way, so the cycle is usually repeated once or twice.
 
-## Install
+The difficulty is in how steps 2 and 3 depend on each other. AODs can carry many atoms at
+once, but not in any pattern you like, and atoms moved too fast fall out of their
+tweezers. A plan that looks short on paper can take many more moves on real hardware, or
+lose the atoms it was supposed to deliver. aodplan therefore scores an algorithm by
+simulating what its moves do to the atoms.
+
+A run of the package goes through these stages:
+
+| Stage | What happens | Module |
+|---|---|---|
+| Algorithm (a "planner") | takes the image and the target, returns a list of moves | `aodplan.planners` |
+| RF waveforms | each move becomes a set of frequency sweeps for the AODs | `aodplan.rf` |
+| Atom simulation | atoms are followed through the moving tweezers; some heat up or are lost | `aodplan.physics` |
+| Full shot | image, plan, move, image again, and score the result | `aodplan.env` |
+
+Everything here is simulation. It has not been calibrated against, or run on, a specific
+experiment.
+
+## Installation
+
+You need Python 3.10 or later.
 
 ```bash
 git clone https://github.com/nsong03/aodplan
@@ -39,56 +51,91 @@ cd aodplan
 pip install -e ".[tutorials]"
 ```
 
-Python 3.10 or later. Use `".[dev]"` to run the tests and `".[cnn]"` to train networks.
+Use `".[dev]"` to run the tests and `".[cnn]"` to train the neural networks.
 
-## Quick start
+## A first example
+
+This loads a 12 × 16 array at random, asks for a filled 5 × 10 block in the middle, and
+simulates one full shot:
 
 ```python
 import aodplan as ap
 from aodplan.env import Environment
-from aodplan.physics import FOUR_AOD_CONFIG
 
-grid = ap.Grid.random(12, 16, p=0.6, seed=0)               # random loading
+grid = ap.Grid.random(12, 16, p=0.6, seed=0)
 target = ap.Target.block(grid.shape, rows=5, cols=10, anchor="center")
 planner = ap.get_planner("net_fly(c_kill=10)")
 
-print(Environment().run(grid, target, planner, seed=1))                 # crossed AODs
-print(Environment(FOUR_AOD_CONFIG).run(grid, target, planner, seed=1))  # four AODs
+print(Environment().run(grid, target, planner, seed=1))
+# EpisodeResult(success, 1 rounds, 12 moves, 22.6 ms, 2 lost, 32 uK)
 ```
 
-`Environment` images the array, plans, moves the atoms, and repeats for up to three
-rounds. It reports defects, lost atoms, time and temperature.
+The target was filled in one round of 12 moves. Of the 22.6 ms, 20 ms are two camera images
+and 2.6 ms are motion. Two atoms were lost, and the atoms in the target ended at 32 µK
+(they start at 15 µK).
 
-## Physical limitations of crossed AODs
+`net_fly` is one of the algorithms described [below](#implemented-rearrangement-algorithms),
+and `c_kill=10` sets how strongly it avoids losing atoms.
 
-* **Tweezers move as a rigid rectangle.** Each AOD plays a set of RF tones, and there is
-  a tweezer at every crossing of a column tone and a row tone. Every atom under the
-  rectangle is picked up.
-* **A frequency sweep is also a lens.** Moving a tweezer at speed u shifts that axis's
-  focus by (F/v)·u: 10 µm per m/s here, against a 4.7 µm Rayleigh range. Sweeping one
-  AOD makes the tweezer astigmatic; sweeping both equally only lifts it out of plane.
-* **The lens limits the speed.** A 60 µm move along one axis needs about 165 µs to keep
-  99% of the atoms. Without the lens it would need about 70 µs.
-* **Turned arrays break the rectangle.** At 45° to the AODs, a block of sites is no
-  longer a grid of tones, so atoms have to be moved one at a time.
-* **Amplifier and AOD saturation make ghost tweezers.** Tone phases decide how bright
-  they are.
-* **The RF band limits the field.** A 30 MHz band covers about 80 sites at 3 µm spacing.
+## Physical limitations of the crossed-AOD architecture
 
-Numbers are for ⁸⁷Rb in 808 nm tweezers, h × 20 MHz deep with a 1.1 µm waist, F = 6.5 mm
-and v = 650 m/s, following Lu, Song *et al.*,
-[Optica Quantum 4, 241 (2026)](https://doi.org/10.1364/opticaq.583554).
+The standard way to move atoms is with two AODs at right angles. An AOD deflects a laser beam
+by an angle set by the frequency of the RF tone driving it, so changing the frequency moves the
+tweezer: by 8 µm per MHz with the optics assumed here. One AOD sets the column positions
+and the other sets the row positions. This simple picture has three consequences that shape
+every algorithm in the package.
 
-## Four-AOD architecture
+**Tweezers move as a rigid rectangle.** Playing several tones on each AOD makes a tweezer at
+every crossing of a column tone and a row tone. A move therefore picks up everything under a
+rectangle of sites, and shifts all of it by the same amount. Moving a scattered subset of
+atoms, or moving atoms by different distances, takes several moves.
 
-Two AODs per axis with counter-propagating sound waves cancel the chirp lens (same
-paper). aodplan covers in-plane 2D moves only, with two rules per axis:
+![A 2 by 3 rectangle of atoms is picked up, moved between the static atoms, and dropped](docs/figures/one_move.png)
 
-* position ∝ f_B − f_A, so sweep the two AODs in opposite directions;
-* keep f_A + f_B constant, so the lenses cancel.
+*One move. The rectangle travels half a site off the lattice, so it passes between the atoms
+that stay behind.*
 
-The first AODs play one tone each; the second ones play one tone per column or row. The
-tweezers are still a rigid rectangle, so every algorithm runs unchanged.
+**A moving tweezer is out of focus.** While the RF frequency is being swept, the sound wave in
+the AOD has a slightly different frequency on each side of the beam. That makes the AOD act as
+a weak cylindrical lens. It shifts the focus along that axis by 10 µm for every m/s of
+speed, compared with a Rayleigh range of 4.7 µm. Sweeping one AOD makes the tweezer
+astigmatic. Sweeping both equally keeps it round but lifts it out of the plane.
+
+**The lens sets the speed limit.** An atom moved too fast is lost because its tweezer becomes
+too weak to hold it. In our simulations a 60 µm move along one axis needs about 165 µs to
+keep 99% of the atoms. Without the lens it would need about 70 µs.
+
+There are also some practical limits. A 30 MHz RF band covers about 80 sites at 3 µm spacing.
+Saturation in the amplifier or the AOD mixes the tones and creates weak extra "ghost"
+tweezers. If the array is turned 45° to the AODs, a block of sites is no longer a grid of
+tones, and atoms have to be moved one at a time.
+
+The numbers are for ⁸⁷Rb in 808 nm tweezers with a depth of h × 20 MHz and a waist of
+1.1 µm. They follow Lu, Song *et al.*,
+[Optica Quantum 4, 241 (2026)](https://doi.org/10.1364/opticaq.583554). The model is
+described in [docs/physics.md](docs/physics.md).
+
+## A four-AOD architecture
+
+The same paper shows how to remove the lens: use two AODs per axis instead of one, and sweep
+them in opposite directions. The position depends on the *difference* between the two
+frequencies, while the lens depends on how fast their *sum* changes. If one frequency goes up
+as the other goes down, the tweezer moves and its focus stays where it is.
+
+aodplan implements this for moves in the plane of the array. On each axis the first AOD
+plays a single tone and the second plays one tone per column (or row). The tweezers still
+form a rigid rectangle, so every algorithm runs on it unchanged. To use it, pass its
+configuration to the environment:
+
+```python
+from aodplan.physics import FOUR_AOD_CONFIG
+
+print(Environment(FOUR_AOD_CONFIG).run(grid, target, planner, seed=1))
+# EpisodeResult(success, 1 rounds, 12 moves, 21.4 ms, 2 lost, 31 uK)
+```
+
+The images still take 20 ms, but the motion drops from 2.6 to 1.4 ms. For longer moves the
+difference is larger:
 
 | Shortest move that keeps 99% of the atoms | Crossed pair | Four AODs |
 |---|---:|---:|
@@ -97,44 +144,94 @@ tweezers are still a rigid rectangle, so every algorithm runs unchanged.
 | 120 µm along one axis | 240 µs | 100 µs |
 | 60 µm along both axes | 160 µs | 80 µs |
 
-This compares both at equal trap depth. Four AODs in series pass less light, and shallower
-tweezers lose part of the gain. The first pair also has a narrower band. See
+This comparison assumes tweezers of equal depth. In practice four AODs pass less light than
+two, and shallower tweezers lose part of the gain. Details are in
 [docs/architectures.md](docs/architectures.md).
 
-## RF waveforms
+## How a shot is simulated
 
-```python
-from aodplan.physics import FOUR_AOD_CONFIG, make_path
-from aodplan.rf import compile_move
+`Environment` runs the whole cycle and samples every loss at random, as an experiment would:
 
-move = ap.RectMove(r0=4, c0=5, M=2, N=3, dr=6, dc=8)       # 2 x 3 atoms, down 6, right 8
-path = make_path(move.dr, move.dc, "L", duration=200e-6)
-program = compile_move(move, path, FOUR_AOD_CONFIG)
+1. Load the array at random and image it.
+2. Give the image to the planner and get back a list of moves.
+3. Choose a duration for each move. Slower moves lose fewer atoms, so the simulation picks
+   the duration that minimises the time plus 10 ms for each atom expected to be lost.
+4. Carry out the moves. Carried atoms are followed classically (Monte Carlo) through the
+   moving tweezer and the static traps they pass. Handoffs between traps, collisions, kicks to
+   nearby atoms and background gas can also cost atoms.
+5. Image again. If the target still has gaps, go back to step 2, for up to three rounds.
 
-t, waves = program.sample(625e6)        # {"Ax": ..., "Bx": ..., "Ay": ..., "By": ...}
-program.tweezers(t[::1000], FOUR_AOD_CONFIG)   # positions and focal shifts, from the RF
-```
+The **score** is the total time in milliseconds plus 10 ms for every target site left empty.
+Lower is better. An empty site costs about as much as the extra image needed to find and
+fix it.
 
-Leave out `FOUR_AOD_CONFIG` for a crossed pair. `aodplan.rf.correction` has tools for tone
-phases, amplitude equalization and phase continuity.
+The first shot on a 10,000-site array takes a few minutes, because the simulation has to
+compute how well atoms survive each kind of move. The results are saved in
+`~/.cache/aodplan`, and later shots take from about a second to a minute or two, plus the
+planner's own time.
+
+There is also a much faster check, `ap.simulate(grid, target, moves)`, which prices a plan with a
+formula instead of following atoms ([docs/rules.md](docs/rules.md)). It takes milliseconds
+and is handy while developing an algorithm. It ignores heating, though, and can rank
+algorithms differently, so all results below use the full simulation.
 
 ## Implemented rearrangement algorithms
 
+The package has 33 planners. Most are our reimplementations of published algorithms, so that
+they can be compared on the same hardware model. Most names give the first author and year of
+the paper.
+
 | Kind | Names |
 |---|---|
-| One tweezer at a time | `barredo2016`, `ohl_de_mello2019`, `schymik2020_compression`, `schymik2020_lsap1`, `schymik2020_lsap2`, `sheng2021_asa`, `sheng2021_hca`, `elsabeh2023_aro` |
-| Many tweezers at a time | `endres2016`, `ebadi2021`, `psca`, `wang2023_tetris`, `cimring2023_redrec`, `zhu2024_pca`, `compression`, `zhang2025_pcfa`, `li2025_ppm`, `afiouni2025_bird`, `savola2025_atlas`, `sturm2026`, `harle2026_parhungarian`, `harle2026_parlbap`, `parallel_sweep`, `assignment` |
-| Through [atommovr](https://github.com/bernienlab/atommovr) | `vala2005_bc`, `harle2026_genbalance` |
-| Written for this package | `flow_fly`, `net_fly`, `rect_fly_hybrid`, `rect_fly_fast` |
+| Move one atom at a time | `barredo2016`, `ohl_de_mello2019`, `schymik2020_compression`, `schymik2020_lsap1`, `schymik2020_lsap2`, `sheng2021_asa`, `sheng2021_hca`, `elsabeh2023_aro` |
+| Move many atoms at a time | `endres2016`, `ebadi2021`, `psca`, `wang2023_tetris`, `cimring2023_redrec`, `zhu2024_pca`, `compression`, `zhang2025_pcfa`, `li2025_ppm`, `afiouni2025_bird`, `savola2025_atlas`, `sturm2026`, `harle2026_parhungarian`, `harle2026_parlbap`, `assignment` |
+| Run through [atommovr](https://github.com/bernienlab/atommovr) | `vala2005_bc`, `harle2026_genbalance` |
+| Written for this package | `net_fly`, `flow_fly`, `rect_fly_hybrid`, `rect_fly_fast`, `parallel_sweep` |
 | Small neural networks | `cnn`, `cnn_policy`, `cnn_flow` |
 
-Papers and DOIs are in [docs/planners.md](docs/planners.md). The published algorithms are
-our reimplementations. Where a paper leaves a rule open we made a choice, and the
-docstring says which.
+Many of the parallel papers count a step as one move even if its atoms sit in scattered rows
+or travel different distances. A crossed AOD pair cannot do that, so aodplan splits such steps
+into rigid rectangles before running them.
+
+Our own algorithms start from the rectangle instead. `net_fly` looks for the rectangle whose
+atoms best line up with the holes in the target, makes that move, and repeats. `flow_fly`
+also makes moves that fill nothing right away but bring spare atoms closer to the
+remaining holes.
+
+Papers and DOIs are listed in [docs/planners.md](docs/planners.md). Where a paper leaves a
+detail open we had to choose, and the planner's docstring says what we chose.
+
+## Results
+
+We ran six planners on two 10,000-site tasks, each with a crossed AOD pair and with four AODs:
+filling the bottom 20 rows of a 50 × 200 array, and the central 60 × 60 block of a
+100 × 100 array. The table shows the score for crossed pair → four AODs, averaged over 3 shots:
+
+| | 50 × 200 array | 100 × 100 array |
+|---|---:|---:|
+| `net_fly(c_kill=10)` | 758 → 490 | 671 → 435 |
+| `li2025_ppm` | 1,091 → 642 | 849 → 530 |
+| `assignment` | 1,257 → 709 | 1,102 → 583 |
+| `sturm2026` | 1,567 → 840 | 1,008 → 637 |
+| `cimring2023_redrec` | 1,535 → 807 | 2,959 → 1,184 |
+| `flow_fly` | 1,359 → 689 | 3,328 → 1,892 |
+
+* **Moving each atom few times matters most.** `net_fly` scores best on both arrays. On the
+  100 × 100 array (crossed pair) it picks up an atom about 1,700 times, against about 21,000
+  for `flow_fly`. Every move heats the atoms it carries, and `flow_fly` loses many of them.
+* **Four AODs roughly halve the motion time** for all six planners. This needs tweezers of
+  full depth: with 40% less, the advantage disappeared on the small arrays where we tested it.
+* **No planner fills every site at this size.** The best ones end with about 20 empty sites
+  out of about 4,000, which is roughly what the last image alone loses.
+
+Smaller arrays with more shots, and each published algorithm on the array its paper used, are
+in [docs/results.md](docs/results.md) and [docs/literature.md](docs/literature.md).
 
 ## How to add a custom algorithm
 
-An algorithm is a function that takes the array and the target and returns moves:
+A planner is a function that takes the array and the target and returns a list of moves.
+`RectMove(row, col, height, width, down, right)` picks up a rectangle whose top-left site is
+`(row, col)` and shifts it. This one moves single atoms:
 
 ```python
 # my_planners.py
@@ -147,97 +244,90 @@ def nearest_first(grid, target):
     for r, c in np.argwhere(target.mask & ~occ):
         atoms = np.argwhere(occ & ~target.mask)
         a, b = atoms[np.abs(atoms - [r, c]).sum(1).argmin()]
-        moves.append(ap.RectMove(a, b, 1, 1, r - a, c - b))   # row, col, height, width, shift
+        moves.append(ap.RectMove(a, b, 1, 1, r - a, c - b))
         occ[a, b], occ[r, c] = False, True
     return moves
 ```
 
+First check that it always fills the target with legal moves, then compare it with other
+planners on the same random loadings:
+
 ```bash
 python -c "import aodplan as ap; ap.check_planner('my_planners.py:nearest_first')"
-python scripts/evaluate.py --planners flow_fly my_planners.py:nearest_first \
-    --task zone --size 12 24 --rows 5 --load 0.55 --shots 100 --arch four
+python scripts/evaluate.py --planners net_fly my_planners.py:nearest_first \
+    --task zone --size 12 24 --rows 5 --load 0.55 --shots 100
 ```
 
-`check_planner` tests that it fills targets with legal moves. `evaluate.py` compares it
-with the others on the same loadings. More in
-[docs/adding-a-planner.md](docs/adding-a-planner.md) and Tutorial 16.
+Add `--arch four` for the four-AOD device. The full guide is
+[docs/adding-a-planner.md](docs/adding-a-planner.md), and Tutorial 16 works through an
+example.
 
-## How the simulation works
+## Getting the RF waveforms
 
-For each shot: load and image the array, plan, choose a duration for every move, compile
-the RF tones, follow the atoms, image again.
+You can also use the package just to turn a move into the signals that drive the AODs:
 
-* Carried atoms are followed classically (Monte Carlo) in the moving tweezer and the
-  static traps they pass.
-* Each move gets the duration with the lowest expected cost: its time plus 10 ms per atom
-  expected to be lost.
-* Handoffs, imaging, collisions, kicks to nearby atoms and background gas also cost atoms.
-* The score is the total time plus 10 ms per empty target site.
+```python
+import aodplan as ap
+from aodplan.physics import FOUR_AOD_CONFIG, make_path
+from aodplan.rf import compile_move
 
-A 10,000-site shot takes a few minutes the first time, while survival curves are
-computed, and seconds to a minute or two after that, plus planning (about 30 s for `flow_fly`). Curves are
-kept in `~/.cache/aodplan`. For quick checks, `ap.simulate` scores a plan in
-milliseconds with a formula instead of atoms ([docs/rules.md](docs/rules.md)). It has no
-temperature and can rank algorithms differently, so use the full simulation for results.
+move = ap.RectMove(r0=4, c0=5, M=2, N=3, dr=6, dc=8)       # 2 x 3 atoms, down 6, right 8
+path = make_path(move.dr, move.dc, "L", duration=200e-6)   # columns first, then rows
+program = compile_move(move, path, FOUR_AOD_CONFIG)
 
-## Results
+t, waves = program.sample(625e6)     # samples for each AOD: "Ax", "Bx", "Ay", "By"
+```
 
-Full simulation, 3 shots per entry. Score is total time in ms plus 10 ms per empty target site;
-lower is better. Each cell is crossed pair → four AODs.
+`program.tweezers(t, FOUR_AOD_CONFIG)` works backwards from the RF to the tweezer positions and
+focal shifts, which is a useful check. Leave out `FOUR_AOD_CONFIG` to get the two waveforms
+of a crossed pair. Tools for tone phases, amplitude equalization and phase continuity are in
+`aodplan.rf.correction`. Tutorials 9, 22 and 23 cover all of this.
 
-| | 50 × 200 array, fill the bottom 20 rows | 100 × 100 array, fill the central 60 × 60 |
-|---|---:|---:|
-| `net_fly(c_kill=10)` | 758 → 490 | 671 → 435 |
-| `li2025_ppm` | 1,091 → 642 | 849 → 530 |
-| `assignment` | 1,257 → 709 | 1,102 → 583 |
-| `sturm2026` | 1,567 → 840 | 1,008 → 637 |
-| `cimring2023_redrec` | 1,535 → 807 | 2,959 → 1,184 |
-| `flow_fly` | 1,359 → 689 | 3,328 → 1,892 |
+## Replacing atoms lost during an experiment
 
-* Four AODs cut the motion time by about half on arrays this size, for every algorithm.
-* `net_fly`, with a higher price on lost atoms (`c_kill=10`), scores best on both.
-* The four-AOD gain needs full trap depth. With 40% less, it disappears on small arrays.
+Filling the array is not the end of the problem. Atoms are also lost while an experiment runs, and
+a long experiment has to keep replacing them. `aodplan.ops` asks how little AOD time per
+round is enough to keep up.
 
-More tables, and each published algorithm on the array its paper used:
-[docs/results.md](docs/results.md), [docs/literature.md](docs/literature.md).
+It simulates a 10,000-site array holding 12 surface-code patches, with spare atoms in lanes
+between them. In every round atoms are lost at random, some patches move for randomly
+scheduled gates, and the planner gets a fixed time window to refill the gaps. It does not
+simulate a quantum algorithm or a decoder. The planners here are separate from the ones above.
 
-## Refilling lost atoms
-
-`aodplan.ops` asks a different question: atoms are lost while an experiment runs, so how
-little AOD time is enough to keep replacing them? It simulates a 10,000-site array
-holding 12 surface-code patches, round by round: random losses, randomly scheduled
-transversal gates, and a fixed time window for refills. It does not simulate a quantum
-algorithm or a decoder.
-
-| Mean empty qubit sites per round | 1 ms window | 0.75 ms | 0.55 ms |
+| Average number of empty qubit sites | 1 ms window | 0.75 ms | 0.55 ms |
 |---|---:|---:|---:|
-| `relay` | 0.17 | 0.66 | 3.9 |
-| `staged` | 0.21 | 0.97 | 36 |
-| `refill_nearest` | 3.0 | 197 | 320 |
+| `relay` (plans the whole window at once) | 0.17 | 0.66 | 3.9 |
+| `staged` (fills holes one by one) | 0.21 | 0.97 | 36 |
+| `refill_nearest` (simplest) | 3.0 | 197 | 320 |
 
-About five atoms are lost per round, at assumed loss rates several times better than
+About five atoms are lost per round, which assumes loss rates several times better than
 today's. See [docs/operation.md](docs/operation.md).
 
 ## Assumptions and limits
 
-* Classical atoms, Gaussian tweezers, ideal imaging, fixed loss per handoff.
-* Moves are rigid rectangles. If your AODs can move tones independently, line-based
-  algorithms will do better than they do here.
-* The hardware numbers come from one paper and typical values, not from a calibration.
-  Set your own in `PhysicsConfig`.
+* Atoms are classical, tweezers are Gaussian, images make no mistakes, and each handoff loses a
+  fixed fraction of the atoms.
+* Moves are rigid rectangles. If your AODs can move tones independently, algorithms that move
+  scattered rows will do better than they do here.
+* The hardware numbers come from one paper and typical values. Set your own in
+  `PhysicsConfig`.
+* The full-size results average only 3 shots.
 * The neural networks were trained on small arrays and do worse on large ones.
 
 ## Tutorials
 
-| | |
+The notebooks in [tutorials/](tutorials/README.md) build everything up from the beginning. If
+you are new to this, start with 1 to 5. After that, pick the topic you need:
+
+| Topic | Notebooks |
 |---|---|
-| Basics | [1 AODs and tweezers](tutorials/01_atoms_tweezers_and_aods.ipynb) · [2 Rules of a move](tutorials/02_the_rules_of_a_move.ipynb) · [3 Time and cost](tutorials/03_time_and_cost.ipynb) · [4 Writing a planner](tutorials/04_writing_a_planner.ipynb) · [5 Benchmarking](tutorials/05_benchmarking.ipynb) · [6 A large array](tutorials/06_net_fly_on_a_large_array.ipynb) |
-| Hardware | [7 Ghost tweezers](tutorials/07_ghost_tweezers.ipynb) · [9 RF waveforms](tutorials/09_rf_waveforms.ipynb) · [10 The chirp lens](tutorials/10_acoustic_lensing.ipynb) · [22 Driving the AODs](tutorials/22_driving_the_aods.ipynb) · [23 Four AODs](tutorials/23_four_aods.ipynb) |
-| Moving atoms | [11 Survival and heating](tutorials/11_transport_survival.ipynb) · [12 Paths through the lattice](tutorials/12_paths_through_the_lattice.ipynb) · [13 The full simulation](tutorials/13_the_physics_referee.ipynb) · [15 A turned array](tutorials/15_a_diagonal_array.ipynb) |
-| Algorithms | [16 Your own algorithm](tutorials/16_adding_a_planner.ipynb) · [21 Published algorithms](tutorials/21_published_algorithms.ipynb) · [8](tutorials/08_a_cnn_for_the_fpga.ipynb), [14 Neural networks](tutorials/14_cnn_policy.ipynb) |
-| Refilling | [17 The machine](tutorials/17_a_running_machine.ipynb) · [18 Replacing lost atoms](tutorials/18_refilling_lost_atoms.ipynb) · [19 The benchmark](tutorials/19_the_operational_benchmark.ipynb) · [20 A better planner](tutorials/20_a_planner_near_the_bound.ipynb) |
+| Basics | [1 Atoms, tweezers and AODs](tutorials/01_atoms_tweezers_and_aods.ipynb) · [2 Rules of a move](tutorials/02_the_rules_of_a_move.ipynb) · [3 Time and cost](tutorials/03_time_and_cost.ipynb) · [4 Writing a planner](tutorials/04_writing_a_planner.ipynb) · [5 Benchmarking](tutorials/05_benchmarking.ipynb) · [6 A large array](tutorials/06_net_fly_on_a_large_array.ipynb) |
+| AODs and RF | [7 Ghost tweezers](tutorials/07_ghost_tweezers.ipynb) · [9 RF waveforms](tutorials/09_rf_waveforms.ipynb) · [10 The chirp lens](tutorials/10_acoustic_lensing.ipynb) · [22 Driving the AODs](tutorials/22_driving_the_aods.ipynb) · [23 Four AODs](tutorials/23_four_aods.ipynb) |
+| Simulating the atoms | [11 Survival and heating](tutorials/11_transport_survival.ipynb) · [12 Paths through the lattice](tutorials/12_paths_through_the_lattice.ipynb) · [13 The full simulation](tutorials/13_the_physics_referee.ipynb) · [15 A turned array](tutorials/15_a_diagonal_array.ipynb) |
+| Algorithms | [16 Your own algorithm](tutorials/16_adding_a_planner.ipynb) · [21 Published algorithms](tutorials/21_published_algorithms.ipynb) · [8 A CNN for the FPGA](tutorials/08_a_cnn_for_the_fpga.ipynb) · [14 A CNN that picks moves](tutorials/14_cnn_policy.ipynb) |
+| Replacing lost atoms | [17 The machine](tutorials/17_a_running_machine.ipynb) · [18 Round after round](tutorials/18_refilling_lost_atoms.ipynb) · [19 The benchmark](tutorials/19_the_operational_benchmark.ipynb) · [20 A better planner](tutorials/20_a_planner_near_the_bound.ipynb) |
 
 ## Citing
 
-See [CITATION.cff](CITATION.cff). If you use the chirp-lens or four-AOD model, please cite
-Lu, Song *et al.* (2026). MIT license.
+See [CITATION.cff](CITATION.cff). If you use the chirp-lens or four-AOD model, please also cite
+Lu, Song *et al.* (2026). The code is under the MIT license.
