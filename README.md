@@ -195,7 +195,7 @@ lower is better. Each cell is crossed pair → four AODs.
 | `flow_fly` | 1,359 → 689 | 3,328 → 1,892 |
 
 * Four AODs cut the motion time by about half on arrays this size, for every algorithm.
-* `net_fly`, told to avoid losing atoms (`c_kill=10`), scores best on both.
+* `net_fly`, with a higher price on lost atoms (`c_kill=10`), scores best on both.
 * The four-AOD gain needs full trap depth. With 40% less, it disappears on small arrays.
 
 More tables, and each published algorithm on the array its paper used:

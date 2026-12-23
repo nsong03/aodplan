@@ -122,7 +122,8 @@ Score is total time in ms plus 10 ms per empty target site; lower is better.
   moves, and the advantage is gone on small arrays. In free space it remains.
 * `flow_fly` has the best score in the fast formula but not here. It slides wide groups of
   atoms again and again; they heat up and fall out in later rounds. The formula has no
-  temperature.
+  temperature. As a check, we ran one 100 × 100 shot (crossed pair) with every atom reset to
+  its starting temperature before each move: `flow_fly`'s score fell from 3,358 to 565.
 
 ```bash
 python benchmarks/run_architectures.py transport
