@@ -112,6 +112,102 @@ def nearby_static_sites(path: Path, radius_sites: float = 1.6, exclude_ends: boo
     return sites[keep]
 
 
+def _integrate_numpy(r, v, X, zx, zy, sites, reach, dt, m, u0, w0, zr, su0, sw0, szr):
+    """Velocity Verlet for all atoms along the precomputed tweezer track X (steps, 2).
+    Returns final positions, velocities and the mean position at every step."""
+    from types import SimpleNamespace
+
+    tw = SimpleNamespace(depth=u0, waist=w0, z_r=zr)
+    st = SimpleNamespace(depth=su0, waist=sw0, z_r=szr)
+
+    def accel(r, k):
+        rel = r.copy()
+        rel[:, :2] -= X[k]
+        f, _ = beam.force(rel, zx[k], zy[k], tw)
+        if len(sites):
+            # only static traps near the tweezer matter (bound atoms stay close to it)
+            near = sites[np.hypot(sites[:, 0] - X[k, 0], sites[:, 1] - X[k, 1]) < reach]
+            if len(near):
+                rel_s = np.empty((r.shape[0], len(near), 3))
+                rel_s[..., :2] = r[:, None, :2] - near[None, :, :]
+                rel_s[..., 2] = r[:, None, 2]
+                fs, _ = beam.force(rel_s, 0.0, 0.0, st)
+                f = f + fs.sum(1)
+        return f / m
+
+    mean = np.empty((len(X), 3))
+    mean[0] = r.mean(0)
+    a = accel(r, 0)
+    for k in range(1, len(X)):
+        r += v * dt + 0.5 * a * dt * dt
+        a_new = accel(r, k)
+        v += 0.5 * (a + a_new) * dt
+        a = a_new
+        mean[k] = r.mean(0)
+    return r, v, mean
+
+
+def _make_numba():
+    """The same integrator compiled with numba, or None if numba is not installed or
+    AODPLAN_NO_NUMBA is set. About 10 times faster; same trajectories to rounding."""
+    import os
+
+    if os.environ.get("AODPLAN_NO_NUMBA"):
+        return None
+    try:
+        from numba import njit
+    except ImportError:
+        return None
+
+    @njit(cache=True)
+    def one(x, y, z, zx, zy, u0, w0, zr):
+        w2 = w0 * w0
+        ax, ay = (z - zx) / zr, (z - zy) / zr
+        qx, qy = 1.0 + ax * ax, 1.0 + ay * ay
+        u = -u0 / np.sqrt(qx * qy) * np.exp(-2 * x * x / (w2 * qx) - 2 * y * y / (w2 * qy))
+        gx = u * (-4 * x / (w2 * qx))
+        gy = u * (-4 * y / (w2 * qy))
+        gz = u * (-ax / (zr * qx) - ay / (zr * qy) + 4 * x * x * ax / (w2 * zr * qx * qx)
+                  + 4 * y * y * ay / (w2 * zr * qy * qy))
+        return -gx, -gy, -gz
+
+    @njit(cache=True)
+    def integrate(r, v, X, zx, zy, sites, reach, dt, m, u0, w0, zr, su0, sw0, szr):
+        n, steps, ns = r.shape[0], X.shape[0], sites.shape[0]
+        mean = np.zeros((steps, 3))
+        acc = np.zeros((n, 3))
+        near = np.empty(ns, np.int64)
+        for k in range(steps):
+            c = 0
+            for s in range(ns):
+                if np.hypot(sites[s, 0] - X[k, 0], sites[s, 1] - X[k, 1]) < reach:
+                    near[c] = s
+                    c += 1
+            for i in range(n):
+                if k:
+                    for d in range(3):
+                        r[i, d] += v[i, d] * dt + 0.5 * acc[i, d] * dt * dt
+                fx, fy, fz = one(r[i, 0] - X[k, 0], r[i, 1] - X[k, 1], r[i, 2],
+                                 zx[k], zy[k], u0, w0, zr)
+                for q in range(c):
+                    s = near[q]
+                    hx, hy, hz = one(r[i, 0] - sites[s, 0], r[i, 1] - sites[s, 1], r[i, 2],
+                                     0.0, 0.0, su0, sw0, szr)
+                    fx, fy, fz = fx + hx, fy + hy, fz + hz
+                new = (fx / m, fy / m, fz / m)
+                for d in range(3):
+                    if k:
+                        v[i, d] += 0.5 * (acc[i, d] + new[d]) * dt
+                    acc[i, d] = new[d]
+                    mean[k, d] += r[i, d] / n
+        return r, v, mean
+
+    return integrate
+
+
+_integrate_numba = _make_numba()
+
+
 def simulate_transport(path: Path, temperatures, config: PhysicsConfig = DEFAULT_CONFIG,
                        rng=None, static_traps: bool = True, record: bool = False,
                        lens=None) -> TransportResult:
@@ -145,45 +241,20 @@ def simulate_transport(path: Path, temperatures, config: PhysicsConfig = DEFAULT
     s_tw = config.lattice.trap
     reach = 4.0 * max(tw.waist, s_tw.waist)
 
-    def accel(r, t):
-        X, V, _ = path.state(t, pitch, angle)
-        zx, zy = beam.focal_shifts(V[0], V[1], aod)
-        if lens is not None:
-            zx, zy = lens(zx, zy)
-        rel = r.copy()
-        rel[:, 0] -= X[0]
-        rel[:, 1] -= X[1]
-        f, _ = beam.force(rel, zx, zy, tw)
-        if len(s_xy):
-            # only static traps near the tweezer matter (bound atoms stay close to it)
-            near = s_xy[np.hypot(s_xy[:, 0] - X[0], s_xy[:, 1] - X[1]) < reach]
-            if len(near):
-                rel_s = np.empty((r.shape[0], len(near), 3))
-                rel_s[..., 0] = r[:, None, 0] - near[None, :, 0]
-                rel_s[..., 1] = r[:, None, 1] - near[None, :, 1]
-                rel_s[..., 2] = r[:, None, 2]
-                fs, _ = beam.force(rel_s, 0.0, 0.0, s_tw)
-                f = f + fs.sum(1)
-        return f / m, zx, zy
-
-    r = pos.copy()
-    v = vel.copy()
-    a, zx, zy = accel(r, 0.0)
-    max_def = max_ast = 0.0
-    trace = {"t": [], "x": [], "y": [], "z": [], "zx": [], "zy": []} if record else None
-    for k in range(1, n_steps + 1):
-        t = k * dt
-        r += v * dt + 0.5 * a * dt * dt
-        a_new, zx, zy = accel(r, t)
-        v += 0.5 * (a + a_new) * dt
-        a = a_new
-        max_def = max(max_def, abs(0.5 * (zx + zy)))
-        max_ast = max(max_ast, abs(zx - zy))
-        if record:
-            trace["t"].append(t)
-            for key, val in (("x", r[:, 0].mean()), ("y", r[:, 1].mean()), ("z", r[:, 2].mean()),
-                             ("zx", float(zx)), ("zy", float(zy))):
-                trace[key].append(val)
+    # the tweezer's track, evaluated once for all steps
+    times = np.arange(n_steps + 1) * dt
+    X, V, _ = path.state(times, pitch, angle)
+    zx, zy = beam.focal_shifts(V[:, 0], V[:, 1], aod)
+    if lens is not None:
+        pairs = np.array([lens(a, b) for a, b in zip(zx, zy, strict=True)], float)
+        zx, zy = pairs[:, 0], pairs[:, 1]
+    max_def = float(np.abs(0.5 * (zx[1:] + zy[1:])).max())
+    max_ast = float(np.abs(zx[1:] - zy[1:]).max())
+    integrate = _integrate_numba if _integrate_numba is not None else _integrate_numpy
+    r, v, mean = integrate(pos.copy(), vel.copy(), X, zx, zy, s_xy, reach, dt, m,
+                           tw.depth, tw.waist, tw.z_r, s_tw.depth, s_tw.waist, s_tw.z_r)
+    trace = ({"t": times[1:], "x": mean[1:, 0], "y": mean[1:, 1], "z": mean[1:, 2],
+              "zx": zx[1:], "zy": zy[1:]} if record else None)
 
     X_end, _, _ = path.state(path.duration, pitch, angle)
     rel = r.copy()
@@ -195,8 +266,6 @@ def simulate_transport(path: Path, temperatures, config: PhysicsConfig = DEFAULT
     e_rel = e_bound + tw.depth
     survived = (e_bound < 0) & (e_rel < config.lattice.trap.depth)
     e_out = np.where(survived, e_rel, np.nan)
-    if record:
-        trace = {k: np.asarray(val) for k, val in trace.items()}
     return TransportResult(survived, e_in, e_out, max_def, max_ast, trace)
 
 

@@ -1,11 +1,11 @@
 """Run the Operational benchmark: planners keeping a running machine supplied.
 
-    python scripts/operate.py                                   # default planners, shor15
+    python scripts/operate.py                                   # default planners, refill_1000us
     python scripts/operate.py --planners refill_lines staged "my_ops.py:my_plan" \\
-        --task shor15_fast --shots 8 --workers 2 --baseline staged --out runs/ops.csv
+        --task refill_750us --shots 8 --workers 2 --baseline staged --out runs/ops.csv
 
 Each shot is a run of the task's surface-code rounds with the losses of that shot's
-seed; the cost is the expected time to a correct answer of the whole algorithm.
+seed; the cost is the number of qubit sites still empty after the refills.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--planners", nargs="+",
                    default=["refill_nearest", "refill_lines", "staged"])
-    p.add_argument("--task", default="shor15", choices=sorted(OPERATIONAL_TASKS))
+    p.add_argument("--task", default="refill_1000us", choices=sorted(OPERATIONAL_TASKS))
     p.add_argument("--shots", type=int, default=4)
     p.add_argument("--first-shot", type=int, default=0)
     p.add_argument("--rounds", type=int, default=None, help="override the task's rounds")
@@ -43,7 +43,7 @@ def main():
     with pd.option_context("display.width", 160, "display.max_columns", 20):
         print(summarize(table).round(3))
         base = a.baseline or a.planners[0]
-        print(f"\npaired against {base} (failures per run of the algorithm):")
+        print(f"\npaired against {base} (predicted logical errors over the reference length):")
         print(compare(table, baseline=base, metric="failures").round(3))
 
 

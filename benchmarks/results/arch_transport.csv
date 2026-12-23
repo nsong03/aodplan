@@ -1,0 +1,57 @@
+arch,direction,um_per_axis,time_us
+crossed,one axis,6,35
+crossed,one axis,15,80
+crossed,one axis,30,125
+crossed,one axis,45,145
+crossed,one axis,60,165
+crossed,one axis,90,205
+crossed,one axis,120,240
+crossed,diagonal,6,65
+crossed,diagonal,15,110
+crossed,diagonal,30,135
+crossed,diagonal,45,150
+crossed,diagonal,60,160
+crossed,diagonal,90,180
+crossed,diagonal,120,210
+four,one axis,6,30
+four,one axis,15,40
+four,one axis,30,50
+four,one axis,45,60
+four,one axis,60,70
+four,one axis,90,85
+four,one axis,120,100
+four,diagonal,6,30
+four,diagonal,15,45
+four,diagonal,30,60
+four,diagonal,45,70
+four,diagonal,60,80
+four,diagonal,90,100
+four,diagonal,120,115
+"four, 10% lens mismatch",one axis,6,30
+"four, 10% lens mismatch",one axis,15,40
+"four, 10% lens mismatch",one axis,30,55
+"four, 10% lens mismatch",one axis,45,60
+"four, 10% lens mismatch",one axis,60,70
+"four, 10% lens mismatch",one axis,90,85
+"four, 10% lens mismatch",one axis,120,100
+"four, 10% lens mismatch",diagonal,6,30
+"four, 10% lens mismatch",diagonal,15,45
+"four, 10% lens mismatch",diagonal,30,60
+"four, 10% lens mismatch",diagonal,45,75
+"four, 10% lens mismatch",diagonal,60,85
+"four, 10% lens mismatch",diagonal,90,105
+"four, 10% lens mismatch",diagonal,120,115
+"four, 0.6x tweezer depth",one axis,6,35
+"four, 0.6x tweezer depth",one axis,15,55
+"four, 0.6x tweezer depth",one axis,30,70
+"four, 0.6x tweezer depth",one axis,45,85
+"four, 0.6x tweezer depth",one axis,60,95
+"four, 0.6x tweezer depth",one axis,90,115
+"four, 0.6x tweezer depth",one axis,120,135
+"four, 0.6x tweezer depth",diagonal,6,40
+"four, 0.6x tweezer depth",diagonal,15,60
+"four, 0.6x tweezer depth",diagonal,30,80
+"four, 0.6x tweezer depth",diagonal,45,95
+"four, 0.6x tweezer depth",diagonal,60,110
+"four, 0.6x tweezer depth",diagonal,90,135
+"four, 0.6x tweezer depth",diagonal,120,155

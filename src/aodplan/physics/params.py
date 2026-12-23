@@ -16,7 +16,7 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 
 __all__ = ["H", "KB", "AMU", "Species", "Tweezer", "AOD", "Lattice", "Losses",
-           "Numerics", "PhysicsConfig", "RB87", "DEFAULT_CONFIG"]
+           "Numerics", "PhysicsConfig", "RB87", "DEFAULT_CONFIG", "FourAOD", "FOUR_AOD_CONFIG"]
 
 H = 6.62607015e-34      # Planck constant (J s)
 KB = 1.380649e-23       # Boltzmann constant (J/K)
@@ -101,6 +101,53 @@ class AOD:
     def focus_per_velocity(self) -> float:
         """Focal shift per unit tweezer velocity, F / v (s): Z = (F/v) dX/dt."""
         return self.focal_length / self.acoustic_velocity
+
+    @property
+    def lens_fraction(self) -> float:
+        """Share of the chirp lens Z = (F/v) dX/dt that reaches the atoms: 1 for a
+        crossed pair, near 0 for four AODs (`FourAOD`)."""
+        return 1.0
+
+
+@dataclass(frozen=True)
+class FourAOD(AOD):
+    """Four AODs for in-plane moves: two counter-propagating pairs, 4f-relayed.
+
+    The first crossed pair (Ax, Ay) is imaged, inverted, onto a second one (Bx, By),
+    so the sound waves of Ax and Bx (Ay and By) run in opposite directions. From
+    Lu, Song et al., Optica Quantum 4, 241 (2026), Table I:
+
+        X   = (wavelength F / v) (f_Bx - f_Ax)
+        Z_x = (wavelength F^2 / v^2) (df_Bx/dt + df_Ax/dt)     (and the same for y)
+
+    Chirping the two AODs of a pair in opposite directions at the same rate moves the
+    tweezer and cancels both lenses. The tweezer stays in the plane, unaberrated, in
+    every direction. Only this in-plane mode is modelled: no axial motion.
+
+    mismatch   : fractional difference between the two lenses of a pair (from
+                 imperfect magnification of the 4f relay or unequal chirps). The lens
+                 left over is mismatch / 2 of a crossed pair's. 0 is an ideal device.
+    first_band : usable RF bandwidth of Ax and Ay (Hz). The first AODs have the
+                 narrower band, because their deflection changes the angle of
+                 incidence on the second ones. They play a single tone, so this
+                 limits how far one move can go, not the size of the array.
+
+    The atom-optics parameters are those of `AOD`, so the two architectures are
+    compared at equal trap depth. Four AODs in series diffract less light than two;
+    lower `Tweezer.depth_hz` to compare at equal laser power.
+    """
+
+    mismatch: float = 0.0
+    first_band: float = 20e6
+
+    @property
+    def lens_fraction(self) -> float:
+        return self.mismatch / 2.0
+
+    def max_shift(self, wavelength: float) -> float:
+        """Longest in-plane move along one axis (m): each AOD of a pair sweeps half
+        the frequency difference, so 2 x first_band x (wavelength F / v)."""
+        return 2.0 * self.first_band * self.meters_per_hz(wavelength)
 
 
 @dataclass(frozen=True)
@@ -216,3 +263,6 @@ class PhysicsConfig:
 
 
 DEFAULT_CONFIG = PhysicsConfig()
+
+#: The same optics and atoms with four AODs instead of a crossed pair.
+FOUR_AOD_CONFIG = DEFAULT_CONFIG.replace(aod=FourAOD())

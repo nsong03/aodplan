@@ -9,7 +9,7 @@ supply near the qubits.
     from aodplan import ops
     m = ops.Machine()                                  # 10,000 sites, 12 patches at d = 11
     r = m.run("refill_lines", rounds=2000, warmup=200)
-    r.summary()["tts_s"]                               # expected time to a correct answer
+    r.summary()["unfilled_data"]                       # data sites still empty per round
 
 See docs/operation.md for the model and the parameters, and tutorials 17-19.
 """
@@ -31,12 +31,12 @@ from .planners import (
 )
 from .relay import RelayPlanner, spare_values
 from .transport import TransportTable, default_table
-from .workload import ShorWorkload, shor_resources
+from .workload import GateWorkload, circuit_size
 
 __all__ = ["Machine", "OperationalPlanner", "OpView", "RunResult", "MachineLayout", "Patch",
            "EMPTY", "DATA", "ANCILLA", "LANE", "RESERVOIR", "LOADING", "SLOT_NAMES",
            "GridMove", "MoveResult", "apply_grid_move", "MachineParams", "TODAY", "PROJECTED",
-           "CodeModel", "TransportTable", "default_table", "ShorWorkload", "shor_resources",
+           "CodeModel", "TransportTable", "default_table", "GateWorkload", "circuit_size",
            "Budget", "IdlePlanner", "NearestRefill", "LineRefill", "StagedPlanner",
            "RelayPlanner", "spare_values",
            "register_op_planner", "get_op_planner", "available_op_planners",

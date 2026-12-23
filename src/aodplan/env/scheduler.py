@@ -20,6 +20,7 @@ from ..physics.kernel import (
     KernelCache,
     build_kernel,
     canonical_shift,
+    default_cache_dir,
     quantize_duration,
 )
 from ..physics.params import DEFAULT_CONFIG, PhysicsConfig
@@ -96,7 +97,7 @@ class SurvivalScheduler(Scheduler):
                             then known to about 1 / refine_atoms.
     t_min, t_max, n_grid  : the duration grid (geometric).
     cache_file            : JSON file keeping the curves between runs; by default
-                            under AODPLAN_KERNEL_DIR when that is set.
+                            in the kernel cache folder (`physics.kernel.default_cache_dir`).
     """
 
     config: PhysicsConfig = DEFAULT_CONFIG
@@ -120,11 +121,14 @@ class SurvivalScheduler(Scheduler):
 
         if self.rule not in ("cost", "target"):
             raise ValueError("rule must be 'cost' or 'target'")
-        if self.cache_file is None and os.environ.get("AODPLAN_KERNEL_DIR"):
+        directory = default_cache_dir()
+        if self.cache_file is None and directory:
+            span = ("" if (self.t_min, self.t_max) == (40e-6, 1.2e-3)
+                    else f"_{self.t_min * 1e6:.0f}_{self.t_max * 1e6:.0f}")
             self.cache_file = os.path.join(
-                os.environ["AODPLAN_KERNEL_DIR"],
+                directory,
                 f"curves_v{MODEL_VERSION}_{self.config.key()}_{self._ref():.2e}"
-                f"_{self.probe_atoms}_{self.refine_atoms}_{self.n_grid}.json")
+                f"_{self.probe_atoms}_{self.refine_atoms}_{self.n_grid}{span}.json")
         if self.cache_file and os.path.exists(self.cache_file):
             with open(self.cache_file) as f:
                 for k, v in json.load(f).items():

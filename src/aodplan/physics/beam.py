@@ -25,8 +25,9 @@ __all__ = ["focal_shifts", "potential", "force", "peak_depth_fraction"]
 
 
 def focal_shifts(vx, vy, aod: AOD):
-    """Focal shifts (Z_x, Z_y) in meters for tweezer velocity (vx, vy) in m/s."""
-    k = aod.focus_per_velocity
+    """Focal shifts (Z_x, Z_y) in meters for tweezer velocity (vx, vy) in m/s.
+    Four counter-chirped AODs (`params.FourAOD`) cancel them (`aod.lens_fraction`)."""
+    k = aod.focus_per_velocity * aod.lens_fraction
     return aod.lens_sign[0] * k * np.asarray(vx), aod.lens_sign[1] * k * np.asarray(vy)
 
 

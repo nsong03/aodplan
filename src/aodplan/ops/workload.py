@@ -1,20 +1,15 @@
-"""What the machine computes: a Shor-style schedule of logical gates.
+"""The gate schedule: how often logical gates move whole patches of atoms.
 
-Running Shor's algorithm in full would need a compiler from the circuit to
-surface-code operations. For the atoms, what matters is how many logical qubits
-there are, how long the run lasts, and how often logical gates move patches. So
-the workload keeps the size of the real problem and replaces the gate order by a
-random schedule with the same density:
+No algorithm is compiled or simulated here. For the atoms, what matters is how many
+patches there are and how often a gate moves one, so the workload is a random
+schedule: at the start of every logical time step (one step = d rounds), a few
+transversal CNOTs between random pairs of neighboring patches.
 
-* `shor_resources(n)`: logical qubits, Toffoli count and measurement depth of
-  Beauregard's circuit for an n-bit modulus, from the leading terms in Gidney and
-  Ekera (2021), Table 1: 2n + 3 qubits, 576 n^3 lg^2 n Toffolis (plus T/2), and a
-  measurement depth of 144 n^3 lg n. For n = 4 (factoring 15) the leading terms
-  overestimate, so treat them as the scale of the run.
-* `ShorWorkload`: at the start of every logical time step (one step = d rounds), a
-  few transversal CNOTs between random pairs of neighboring patches (a compiler
-  places the partners of a gate next to each other). One extra patch stands in for
-  the magic-state supply, so T gates show up as CNOTs with it.
+`circuit_size(n)` gives a scale for the number of patches and the length of a run:
+the leading-order cost of Beauregard's modular-exponentiation circuit for an n-bit
+modulus (Gidney and Ekera 2021, Table 1): 2n + 3 logical qubits and a measurement
+depth of 144 n^3 lg n. It sets the default 12 patches (11 plus one for the
+magic-state supply) and the 202,752-round reference length at d = 11.
 """
 
 from __future__ import annotations
@@ -24,10 +19,10 @@ from math import log2
 
 import numpy as np
 
-__all__ = ["shor_resources", "ShorWorkload"]
+__all__ = ["circuit_size", "GateWorkload"]
 
 
-def shor_resources(n_bits: int) -> dict:
+def circuit_size(n_bits: int) -> dict:
     """Leading-order cost of Beauregard's circuit for an n-bit modulus."""
     lg = log2(n_bits)
     return {"n_bits": n_bits, "logical_qubits": 2 * n_bits + 3,
@@ -36,10 +31,11 @@ def shor_resources(n_bits: int) -> dict:
 
 
 @dataclass(frozen=True)
-class ShorWorkload:
-    """A random schedule with the size of Shor's algorithm for an n-bit modulus.
+class GateWorkload:
+    """A random schedule of transversal CNOTs between neighboring patches.
 
-    n_bits         : size of the modulus (4 factors 15, 5 factors 21).
+    n_bits         : sets the number of patches and the reference length through
+                     `circuit_size`.
     cnots_per_step : transversal CNOTs at the start of each logical step.
     magic_patch    : add one patch for the magic-state supply.
     """
@@ -50,14 +46,14 @@ class ShorWorkload:
 
     @property
     def resources(self) -> dict:
-        return shor_resources(self.n_bits)
+        return circuit_size(self.n_bits)
 
     @property
     def n_patches(self) -> int:
         return self.resources["logical_qubits"] + int(self.magic_patch)
 
     def rounds(self, d: int) -> int:
-        """Surface-code rounds of the whole run: one logical step is d rounds."""
+        """Surface-code rounds of the reference length: one logical step is d rounds."""
         return self.resources["measurement_depth"] * d
 
     def step(self, rng: np.random.Generator, pairs=None) -> list[tuple[int, int]]:

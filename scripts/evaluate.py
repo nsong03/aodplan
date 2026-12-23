@@ -40,6 +40,8 @@ def main():
     p.add_argument("--rounds", type=int, default=3)
     p.add_argument("--angle", type=float, default=0.0,
                    help="lattice orientation relative to the AODs (degrees)")
+    p.add_argument("--arch", choices=["crossed", "four"], default="crossed",
+                   help="a crossed AOD pair, or four AODs (in-plane moves)")
     p.add_argument("--rule", choices=["cost", "target"], default="cost",
                    help="scheduler rule: minimise expected cost, or reach --target")
     p.add_argument("--target", type=float, default=0.999, help="survival target for --rule target")
@@ -62,9 +64,10 @@ def main():
         table = Benchmark(planners, task, n_shots=a.shots, n_workers=a.workers).run()
         summary = Benchmark.summarize(table)
     else:
-        from aodplan.physics import DEFAULT_CONFIG, Lattice
+        from aodplan.physics import DEFAULT_CONFIG, FOUR_AOD_CONFIG, Lattice
 
-        config = DEFAULT_CONFIG.replace(lattice=Lattice(angle=a.angle))
+        base = FOUR_AOD_CONFIG if a.arch == "four" else DEFAULT_CONFIG
+        config = base.replace(lattice=Lattice(angle=a.angle))
         bench = PhysicsBenchmark(planners, task, n_shots=a.shots, rounds=a.rounds,
                                  config=config,
                                  scheduler_kwargs={"rule": a.rule, "target": a.target,

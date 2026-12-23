@@ -3,16 +3,15 @@
 The Preparation benchmark (`aodplan.benchmark.Benchmark`, `aodplan.env.PhysicsBenchmark`)
 grades how fast and how completely a planner fills an array. The Operational
 benchmark grades what a planner does while an error-corrected computation runs: each
-shot is a run of a few thousand surface-code rounds of a Shor-sized workload on the
-10,000-site machine, with losses drawn the same way for every planner. Its cost is
-the expected time to a correct answer of the whole algorithm, extrapolated from the
-run:
+shot is a few thousand surface-code rounds with random logical gates on the
+10,000-site machine, with losses drawn the same way for every planner. Two numbers
+grade it (lower is better; the table works with `aodplan.benchmark.compare`):
 
-    failures = (mean logical error per round) x (rounds of the algorithm)
-    cost     = wall-clock time of the algorithm x exp(failures)
+    cost     = qubit sites still empty after the refills, mean per round (simulated)
+    failures = mean logical error per round x 202,752 rounds (a scaling formula for
+               the logical error, `CodeModel`, over a fixed reference length)
 
-(repeat the algorithm until one run succeeds). Lower is better; the table works with
-`aodplan.benchmark.compare`.
+No quantum algorithm or decoder is simulated.
 """
 
 from __future__ import annotations
@@ -20,11 +19,9 @@ from __future__ import annotations
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 
-import numpy as np
-
 from .engine import Machine
 from .params import PROJECTED, TODAY, CodeModel, MachineParams
-from .workload import ShorWorkload
+from .workload import GateWorkload
 
 __all__ = ["OperationalTask", "OperationalBenchmark", "OPERATIONAL_TASKS"]
 
@@ -33,14 +30,14 @@ __all__ = ["OperationalTask", "OperationalBenchmark", "OPERATIONAL_TASKS"]
 class OperationalTask:
     """A machine, a workload and a run length.
 
-    rounds : surface-code rounds simulated per shot (the algorithm is longer: the
-             result is extrapolated from the rounds after `warmup`).
+    rounds : surface-code rounds simulated per shot; means are taken over the rounds
+             after `warmup`.
     """
 
     name: str
     params: MachineParams = PROJECTED
     distance: int = 11
-    workload: ShorWorkload = field(default_factory=ShorWorkload)
+    workload: GateWorkload = field(default_factory=GateWorkload)
     rounds: int = 2000
     warmup: int = 200
 
@@ -50,16 +47,16 @@ class OperationalTask:
 
 OPERATIONAL_TASKS = {
     # the projected machine, 1 ms of AOD time after each 1 ms round
-    "shor15": OperationalTask("shor15"),
+    "refill_1000us": OperationalTask("refill_1000us"),
     # the same with 0.75 ms: faster rounds, if the planner keeps up
-    "shor15_fast": OperationalTask("shor15_fast",
+    "refill_750us": OperationalTask("refill_750us",
                                    PROJECTED.replace(name="projected_fast", refill_window=0.75e-3)),
     # 0.55 ms: only a planner that packs refills and restocks cheaply keeps up
-    "shor15_tight": OperationalTask("shor15_tight",
+    "refill_550us": OperationalTask("refill_550us",
                                     PROJECTED.replace(name="projected_tight",
                                                       refill_window=0.55e-3)),
     # today's machine (losses outpace any refill; for reference)
-    "shor15_today": OperationalTask("shor15_today", TODAY, rounds=400, warmup=100),
+    "refill_today": OperationalTask("refill_today", TODAY, rounds=400, warmup=100),
 }
 
 
@@ -70,7 +67,8 @@ def _play(job):
     s = r.summary()
     name = planner if isinstance(planner, str) else getattr(planner, "name", str(planner))
     return {"task": task.name, "planner": name, "shot": shot, "status": "ok",
-            "cost": s["tts_s"], "failures": s["logical_error_per_round"] * s["algorithm_rounds"],
+            "cost": s["unfilled_data"] + s["unfilled_ancilla"],
+            "failures": s["logical_error_per_round"] * s["reference_rounds"],
             **s}
 
 
@@ -84,7 +82,7 @@ class OperationalBenchmark:
     n_workers : processes (None: run inline).
     """
 
-    def __init__(self, planners, task="shor15", n_shots: int = 4, first_shot: int = 0,
+    def __init__(self, planners, task="refill_1000us", n_shots: int = 4, first_shot: int = 0,
                  n_workers: int | None = None):
         self.planners = list(planners)
         self.task = OPERATIONAL_TASKS[task] if isinstance(task, str) else task
@@ -123,5 +121,4 @@ def summarize(table) -> "pandas.DataFrame":  # noqa: F821
             "unfilled_ancilla", "moves_per_round", "atoms_per_move", "spares_min"]
     keys = [k for k in ("task", "planner") if k in table]
     out = table.groupby(keys, sort=False)[cols].mean()
-    out["success"] = np.exp(-out["failures"])
     return out

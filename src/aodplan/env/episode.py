@@ -101,8 +101,7 @@ def execute_move(state: ArrayState, sm: ScheduledMove, kernels: KernelCache,
     static = np.argwhere(state.occ)
     if len(static):
         heat, cap, who = static_disturbance(path, offsets, static, config)
-        for (r, c), h in zip(static, heat, strict=True):
-            state.temp[r, c] += h
+        state.temp[static[:, 0], static[:, 1]] += heat
         for (r, c), k in zip(static[cap], who[cap], strict=True):
             state.occ[r, c] = False
             state.temp[r, c] = np.nan

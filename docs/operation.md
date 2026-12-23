@@ -9,11 +9,12 @@ aodplan has two benchmarks.
 | moves | contiguous rectangles (`RectMove`) | sparse tone grids (`GridMove`) next to live qubits |
 | time | the planner's total time | a fixed window after each round, per AOD band |
 | referee | fast model, or the physics referee | `aodplan.ops.Machine`, timed by the physics referee's transport table |
-| cost | time plus defects (`Benchmark`, `PhysicsBenchmark`) | expected time to a correct answer of the whole algorithm |
+| cost | time plus defects (`Benchmark`, `PhysicsBenchmark`) | qubit sites still empty after the refills, per round |
 | code | `aodplan.benchmark`, `aodplan.env` | `aodplan.ops` |
 
-Tutorials 17-19 walk through the operational model, a Shor-sized run and the
-benchmark. This page lists the model, its parameters and their sources, and the
+No quantum algorithm or decoder is simulated: logical gates are a random schedule,
+and the logical error is a scaling formula. Tutorials 17-19 walk through the model, a
+long run and the benchmark. This page lists the model, its parameters and their sources, and the
 assumptions.
 
 ## The machine
@@ -35,7 +36,7 @@ assumptions.
 * **Bands**: four AOD pairs, each serving the columns of one patch column (Manetsch et
   al. plan four AOD regions). Bands run in parallel; a move may not leave its band.
 
-12 patches hold Shor's algorithm for 15 (below): 2,892 live atoms. With the spares,
+The 12 patches hold 2,892 live atoms. With the spares,
 the machine holds about 6,000 atoms on 10,000 sites.
 
 ## A round
@@ -97,26 +98,29 @@ errors). The d_eff rule is a conservative proxy: a missing data atom on a shorte
 logical operator shortens it by one, but a decoder that knows where the atom is
 missing (superstabilizers) loses less elsewhere.
 
-### Extrapolation
+### Grading
 
-A run of a few thousand rounds gives the mean logical error per round, summed over
-patches, after a warmup. The whole algorithm has N rounds; then
+After a warmup, a run reports two means per round:
 
-    failures = mean error per round x N
-    success  = exp(-failures)
-    wall     = mean round time x N
-    cost     = wall / success   (repeat until a run succeeds)
+    cost     = qubit sites (data + ancilla) still empty after the refills
+    failures = logical error from `CodeModel`, summed over patches, x N
 
-## The workload: Shor's algorithm for 15
+N = 202,752 rounds is a fixed reference length (below). It only sets the scale of
+`failures`: well below 1 is good, far above 1 means the machine cannot be kept running.
+
+## The workload: random logical gates
+
+We do not compile or simulate a quantum algorithm. The number of patches and the
+reference length are taken from a published resource estimate, to have a realistic scale.
 
 Beauregard's circuit for an n-bit modulus needs 2n + 3 logical qubits and a
 measurement depth of 144 n^3 lg n (leading terms of Table 1 in Gidney and Ekera 2021);
 the leading terms overestimate a circuit this small, so treat them as its scale. For
 n = 4: 11 logical qubits and 18,432 logical steps. One more patch stands in for the
-magic-state supply. A step is d rounds, so the algorithm is 18,432 x 11 = 202,752
-rounds at d = 11.
+magic-state supply. A step is d rounds, so the reference length is 18,432 x 11 =
+202,752 rounds at d = 11.
 
-`ShorWorkload` keeps that size and replaces the order of the gates by a random
+`GateWorkload` draws a random
 schedule: one transversal CNOT per logical step, between two neighboring patches (a
 compiler places the partners of a gate next to each other). The atoms see what
 matters: how many qubits, for how long, and how often whole patches move.
@@ -222,7 +226,6 @@ What no planner can beat on this machine (Tutorial 20):
   failures would be those of the physical error plus idling (window and gates):
   0.396 at 1 ms, 0.355 at 0.75 ms, 0.324 at 0.55 ms, 0.317 at 0.5 ms. This leaves
   out data atoms lost in gates, which every planner pays, so it is a strict bound.
-  The matching time to a correct answer is 10.4, 8.7, 7.5 and 7.2 minutes.
 
 ## Running the benchmark
 
@@ -231,21 +234,21 @@ from aodplan import ops
 from aodplan.benchmark import compare
 
 table = ops.OperationalBenchmark(["refill_lines", "staged", "my_ops.py:my_plan"],
-                                 "shor15", n_shots=4).run()
+                                 "refill_1000us", n_shots=4).run()
 compare(table, baseline="staged", metric="failures")
 ```
 
-or `python scripts/operate.py --planners refill_lines staged --task shor15_fast`.
+or `python scripts/operate.py --planners refill_lines staged --task refill_750us`.
 
 Tasks (`ops.OPERATIONAL_TASKS`):
 
-* `shor15`: the projected machine with a 1 ms refill window, 2,000 rounds per shot
+* `refill_1000us`: the projected machine with a 1 ms refill window, 2,000 rounds per shot
   (the first 200 are warmup);
-* `shor15_fast`: the same with a 0.75 ms window, so shorter rounds if the planner
+* `refill_750us`: the same with a 0.75 ms window, so shorter rounds if the planner
   keeps up;
-* `shor15_tight`: a 0.55 ms window, where only a planner that packs refills and
+* `refill_550us`: a 0.55 ms window, where only a planner that packs refills and
   restocks cheaply keeps up;
-* `shor15_today`: today's machine, 400 rounds, for reference: losses outpace any
+* `refill_today`: today's machine, 400 rounds, for reference: losses outpace any
   refill, and the error is too high for d = 11.
 
 Results are in [results.md](results.md#operational).

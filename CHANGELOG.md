@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.7.0 (2026-12-22)
+
+Four AODs, a faster physics simulation, and plainer docs.
+
+- **Four-AOD architecture** for in-plane 2D moves (`physics.FourAOD`,
+  `FOUR_AOD_CONFIG`; Lu, Song et al. 2026): counter-chirped pairs that cancel the
+  chirp lens. RF programs for the four AODs (`rf.four_aod`), `program.sample` and
+  `program.tweezers` for both architectures, and a wave-optics check
+  (`rf.wavefront`). Every planner, the scheduler and the benchmarks run on it
+  (`Environment(FOUR_AOD_CONFIG)`, `evaluate.py --arch four`).
+- `benchmarks/run_architectures.py`, docs/architectures.md and Tutorial 23 compare the
+  two architectures.
+- **The physics simulation is about 10 times faster**: the atom integrator is compiled
+  with numba (new dependency; numpy fallback; same trajectories to rounding). Survival
+  curves and kernels are now kept in `~/.cache/aodplan` by default. A 10,000-site shot
+  went from hours to minutes the first time, and seconds after that.
+- **The refill benchmark no longer refers to Shor's algorithm.** It never simulated
+  one: it simulates atom losses, random logical gates and refills. Tasks are now
+  `refill_1000us`, `refill_750us`, `refill_550us` and `refill_today`; `ShorWorkload` is
+  `GateWorkload` and `shor_resources` is `circuit_size`. The cost is the number of
+  empty qubit sites per round. The extrapolated "time to a correct answer" and success
+  probability are gone. Tutorial 18 is renamed.
+- README rewritten.
+- Fixed: RF phases after the end of a move (`AxisProgram.phases` for t past the end).
+
 ## 2.6.0 (2026-12-21)
 
 The RF drive, ramp shapes, and a review from the point of view of an experimentalist

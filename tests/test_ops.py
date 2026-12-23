@@ -78,10 +78,10 @@ def test_transversal_gate_returns_atoms(machine):
     assert (occ == before).all()
 
 
-def test_shor_resources_and_distance():
-    r = ops.shor_resources(4)
+def test_circuit_size_and_distance():
+    r = ops.circuit_size(4)
     assert r["logical_qubits"] == 11 and r["measurement_depth"] == 144 * 64 * 2
-    w = ops.ShorWorkload(4)
+    w = ops.GateWorkload(4)
     assert w.n_patches == 12 and w.rounds(11) == 18432 * 11
     code = ops.CodeModel()
     assert code.distance_for(1.08e-3, lambda d: 12 * w.rounds(d)) == 11
@@ -132,7 +132,7 @@ def test_benchmark_table_and_compare():
     from dataclasses import replace
 
     from aodplan.benchmark import compare
-    task = replace(ops.OPERATIONAL_TASKS["shor15"], rounds=40, warmup=10)
+    task = replace(ops.OPERATIONAL_TASKS["refill_1000us"], rounds=40, warmup=10)
     t = ops.OperationalBenchmark(["refill_nearest", "staged"], task, n_shots=2).run()
     assert len(t) == 4 and {"cost", "failures", "shot", "planner", "task"} <= set(t.columns)
     c = compare(t, baseline="refill_nearest", metric="failures")

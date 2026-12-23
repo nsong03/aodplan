@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..physics.params import DEFAULT_CONFIG, PhysicsConfig
+from ..physics.params import DEFAULT_CONFIG, FourAOD, PhysicsConfig
 from ..physics.trajectory import PROFILES, Path
 from ..waveform import tone_phases
 
@@ -119,8 +119,18 @@ class AxisProgram:
         full = d0 * T + (d1 - d0) * T * 0.5  # integral of a whole segment
         before = np.concatenate([[0.0], np.cumsum(full)])[k]
         tau = (t - edges[k]) / T[k]
+        after = np.maximum(tau - 1.0, 0.0)      # past the end the tones hold their frequency
         return (before + d0[k] * tau * T[k]
-                + (d1[k] - d0[k]) * T[k] * _integral_s(tau, self.profile))
+                + (d1[k] - d0[k]) * T[k] * (_integral_s(tau, self.profile) + after))
+
+    def chirp(self, t):
+        """Common chirp rate dD/dt (Hz/s); zero before and after the move."""
+        t = np.asarray(t, float)
+        edges = np.concatenate([[0.0], np.cumsum(self.durations)])
+        k = np.clip(np.searchsorted(edges, t, side="right") - 1, 0, len(self.durations) - 1)
+        tau = (t - edges[k]) / self.durations[k]
+        rate = (self.offsets[k + 1] - self.offsets[k]) / self.durations[k]
+        return np.where((tau >= 0) & (tau <= 1), rate * PROFILES[self.profile](tau)[1], 0.0)
 
     def frequencies(self, t) -> np.ndarray:
         """(len(t), n_tones) instantaneous frequencies."""
@@ -150,14 +160,39 @@ class MoveProgram:
     extra_tweezers: int = 0
 
     @property
+    def channels(self) -> dict[str, AxisProgram]:
+        """The AODs and what each one plays."""
+        return {"cols": self.cols, "rows": self.rows}
+
+    @property
     def n_numbers(self) -> int:
         """How many numbers this move's program stores."""
         return sum((2 if a.amplitude is None else 3) * a.n_tones + len(a.offsets)
-                   + len(a.durations) for a in (self.cols, self.rows))
+                   + len(a.durations) for a in self.channels.values())
 
     def frequency_range(self) -> dict[str, tuple[float, float]]:
-        """{"cols": (low, high), "rows": (low, high)}: the band each AOD needs (Hz)."""
-        return {"cols": self.cols.frequency_range(), "rows": self.rows.frequency_range()}
+        """{channel: (low, high)}: the band each AOD needs (Hz)."""
+        return {name: a.frequency_range() for name, a in self.channels.items()}
+
+    def sample(self, rate: float) -> tuple[np.ndarray, dict[str, np.ndarray]]:
+        """(times, {channel: waveform}) at `rate` samples per second: what the AWG
+        plays on each AOD during the move."""
+        t = np.arange(int(np.ceil(self.duration * rate))) / rate
+        return t, {name: a.samples(t) for name, a in self.channels.items()}
+
+    def tweezers(self, t, config: PhysicsConfig = DEFAULT_CONFIG) -> dict[str, np.ndarray]:
+        """Where the tweezers are, worked out from the RF alone.
+
+        Returns x (times, columns) and y (times, rows) in m, from site (0, 0), and the
+        chirp-lens focal shifts zx and zy (times,) in m."""
+        aod, lam = config.aod, config.tweezer.wavelength
+        k = aod.meters_per_hz(lam)
+        fx, fy = aod.center_frequency
+        lens = k * aod.focus_per_velocity
+        t = np.atleast_1d(np.asarray(t, float))
+        return {"x": k * (self.cols.frequencies(t) - fx), "y": k * (self.rows.frequencies(t) - fy),
+                "zx": aod.lens_sign[0] * lens * self.cols.chirp(t),
+                "zy": aod.lens_sign[1] * lens * self.rows.chirp(t)}
 
 
 @dataclass
@@ -178,18 +213,15 @@ class WaveformProgram:
     def frequency_range(self) -> dict[str, tuple[float, float]]:
         """{"cols": (low, high), "rows": (low, high)} over the whole plan (Hz).
         Compare it with the AODs' bandwidth: tones outside it diffract weakly."""
-        out = {}
-        for name in ("cols", "rows"):
-            lo = [getattr(m, name).frequency_range()[0] for m in self.moves]
-            hi = [getattr(m, name).frequency_range()[1] for m in self.moves]
-            out[name] = (float(min(lo)), float(max(hi)))
-        return out
+        ranges = [m.frequency_range() for m in self.moves]
+        return {name: (min(r[name][0] for r in ranges), max(r[name][1] for r in ranges))
+                for name in (ranges[0] if ranges else ())}
 
     def to_npz(self, path) -> None:
         """Flat arrays for an AWG or FPGA: one record per move and axis."""
         out = {}
         for i, m in enumerate(self.moves):
-            for name, a in (("cols", m.cols), ("rows", m.rows)):
+            for name, a in m.channels.items():
                 out[f"m{i}_{name}_base"] = a.base
                 out[f"m{i}_{name}_phase"] = a.phase
                 out[f"m{i}_{name}_offsets"] = a.offsets
@@ -199,22 +231,30 @@ class WaveformProgram:
         np.savez_compressed(path, n_moves=len(self.moves), **out)
 
 
+def tone_grid(move, path: Path, config: PhysicsConfig = DEFAULT_CONFIG):
+    """(x of each column tone, y of each row tone, waypoint offsets (K + 1, 2)), in m."""
+    ii, jj = np.mgrid[0:move.M, 0:move.N]
+    sites = np.stack([move.r0 + ii.ravel(), move.c0 + jj.ravel()], 1)
+    xy = config.lattice.to_xy(sites)
+    way = config.lattice.to_xy(path.waypoints)
+    return (np.unique(np.round(xy[:, 0], 12)), np.unique(np.round(xy[:, 1], 12)), way - way[0])
+
+
 def compile_move(move, path: Path, config: PhysicsConfig = DEFAULT_CONFIG,
                  phase_rule: str = "schroeder") -> MoveProgram:
-    """RF program of one rectangle move executed along `path`.
+    """RF program of one rectangle move executed along `path`: a `MoveProgram` for a
+    crossed pair, a `rf.four_aod.FourAODProgram` when `config.aod` is a `FourAOD`.
 
     Each tweezer of the aperture needs a tone at its x frequency on the column AOD
     and one at its y frequency on the row AOD; the AODs make every combination.
     """
+    if isinstance(config.aod, FourAOD):
+        from .four_aod import compile_four_aod
+
+        return compile_four_aod(move, path, config, phase_rule)
     hz_per_m = 1.0 / config.aod.meters_per_hz(config.tweezer.wavelength)
     fc0, fr0 = config.aod.center_frequency
-    ii, jj = np.mgrid[0:move.M, 0:move.N]
-    sites = np.stack([move.r0 + ii.ravel(), move.c0 + jj.ravel()], 1)
-    xy = config.lattice.to_xy(sites)
-    xs = np.unique(np.round(xy[:, 0], 12))
-    ys = np.unique(np.round(xy[:, 1], 12))
-    way = config.lattice.to_xy(path.waypoints)
-    way = way - way[0]
+    xs, ys, way = tone_grid(move, path, config)
     axes = []
     for pos, base0, wp in ((xs, fc0, way[:, 0]), (ys, fr0, way[:, 1])):
         axes.append(AxisProgram(base=base0 + pos * hz_per_m,
@@ -222,7 +262,7 @@ def compile_move(move, path: Path, config: PhysicsConfig = DEFAULT_CONFIG,
                                 offsets=wp * hz_per_m,
                                 durations=path.durations.copy(),
                                 profile=path.profile))
-    extra = len(xs) * len(ys) - len(sites)
+    extra = len(xs) * len(ys) - move.M * move.N
     return MoveProgram(axes[0], axes[1], path.duration, extra)
 
 

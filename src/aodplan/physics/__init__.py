@@ -8,8 +8,10 @@ from .nearpass import closest_approach, pass_heating, static_disturbance
 from .params import (
                      AOD,
                      DEFAULT_CONFIG,
+                     FOUR_AOD_CONFIG,
                      KB,
                      RB87,
+                     FourAOD,
                      Lattice,
                      Losses,
                      Numerics,
@@ -22,7 +24,9 @@ from .trajectory import PATH_KINDS, PROFILES, Path, Profile, make_path, min_jerk
 __all__ = ["focal_shifts", "peak_depth_fraction", "TransportResult", "sample_thermal",
            "simulate_transport", "simulate_depth_change", "KernelCache", "TransportKernel",
            "build_kernel",
-           "closest_approach", "pass_heating", "static_disturbance", "AOD", "DEFAULT_CONFIG",
+           "closest_approach", "pass_heating", "static_disturbance", "AOD", "FourAOD",
+           "DEFAULT_CONFIG",
+           "FOUR_AOD_CONFIG",
            "KB", "RB87", "Lattice", "Losses", "Numerics", "PhysicsConfig", "Species",
            "Tweezer", "PATH_KINDS", "PROFILES", "Profile", "Path", "make_path", "min_jerk",
            "ramp"]

@@ -1,9 +1,38 @@
 # Benchmark results
 
-Two benchmarks: **Preparation** (fill an array; the physics referee and the fast
-model below) and **Operational** (keep a running machine supplied; at the end).
+The full simulation (`aodplan.env`) is the reference. The fast formula (`ap.simulate`) is a
+quick estimate. The refill benchmark (`aodplan.ops`) is at the end.
 
-## Under the physics referee (v2)
+
+## Full-size arrays, crossed pair and four AODs
+
+Full simulation, 3 shots each. These are the reference results; the fast-model tables
+further down are quick estimates and rank some planners differently. Details in
+[architectures.md](architectures.md).
+
+**50 × 200 array, bottom 20 rows as the target (4,000 sites)**
+
+| | Score: crossed → four | Motion (ms) | Empty target sites | Atoms lost | Atom moves (crossed) |
+|---|---:|---:|---:|---:|---:|
+| `net_fly(c_kill=10)` | 758 → 490 | 491 → 264 | 23 → 19 | 245 → 202 | 1,961 |
+| `li2025_ppm` | 1,091 → 642 | 821 → 408 | 23 → 19 | 284 → 196 | 1,994 |
+| `flow_fly` | 1,359 → 689 | 632 → 299 | 69 → 35 | 486 → 302 | 7,245 |
+| `assignment` | 1,257 → 709 | 970 → 463 | 25 → 21 | 344 → 214 | 2,392 |
+| `cimring2023_redrec` | 1,535 → 807 | 945 → 460 | 55 → 31 | 384 → 233 | 5,529 |
+| `sturm2026` | 1,567 → 840 | 950 → 473 | 58 → 33 | 396 → 253 | 5,687 |
+
+**100 × 100 array, central 60 × 60 as the target (3,600 sites)**
+
+| | Score: crossed → four | Motion (ms) | Empty target sites | Atoms lost | Atom moves (crossed) |
+|---|---:|---:|---:|---:|---:|
+| `net_fly(c_kill=10)` | 671 → 435 | 438 → 218 | 19 → 18 | 317 → 272 | 1,724 |
+| `li2025_ppm` | 849 → 530 | 612 → 304 | 20 → 19 | 258 → 191 | 1,576 |
+| `assignment` | 1,102 → 583 | 768 → 357 | 29 → 19 | 346 → 212 | 2,005 |
+| `sturm2026` | 1,008 → 637 | 771 → 403 | 20 → 19 | 317 → 238 | 3,863 |
+| `cimring2023_redrec` | 2,959 → 1,184 | 979 → 444 | 194 → 70 | 618 → 326 | 8,404 |
+| `flow_fly` | 3,328 → 1,892 | 684 → 286 | 260 → 157 | 984 → 608 | 20,855 |
+
+## Small arrays, full simulation
 
 Each planner played the same random loadings per task, as full episodes: 200 shots
 on the aligned tasks, 100 on the rotated one. Default physics
@@ -103,7 +132,10 @@ counts these single-atom moves.
   written for a rotated array (moving lines along the lattice diagonals, the only
   clean tone grids there) has not been tried.
 
-## Under the fast model (v1 rules)
+## Fast formula (quick estimates)
+
+No atoms are simulated here: a formula prices each move (docs/rules.md). Useful for quick
+comparisons, but it has no temperature, and it ranks `flow_fly` too high on large arrays.
 
 `net_fly`'s rows were rerun with v2, which breaks its ties deterministically; the
 other planners are unchanged from v1. `flow_fly` and `cnn_flow` were added in 2.2.
@@ -229,54 +261,55 @@ run between shots is the next step.
 
 ## Operational
 
-Shor's algorithm for 15 (12 patches of distance 11, 202,752 rounds) on the projected
-machine (docs/operation.md), 8 paired shots of 2,000 rounds each (200 of warmup),
-seeds 0-7: every planner sees the same losses on a shot.
+12 surface-code patches of distance 11 on the projected machine
+(docs/operation.md), with random logical gates; 8 paired shots of 2,000 rounds each (200 of warmup),
+seeds 0-7: every planner sees the same losses on a shot. "Predicted errors" is the logical error from the
+scaling formula over a fixed reference length of 202,752 rounds; no quantum algorithm
+or decoder is simulated.
 
 ```
 python scripts/operate.py --planners refill_nearest refill_lines staged \
-    examples/my_ops.py:nearest_then_gravity relay --task shor15 --shots 8 --workers 2 --baseline staged
-python scripts/operate.py ... --task shor15_fast
-python scripts/operate.py ... --task shor15_tight
+    examples/my_ops.py:nearest_then_gravity relay --task refill_1000us --shots 8 --workers 2 --baseline staged
+python scripts/operate.py ... --task refill_750us
+python scripts/operate.py ... --task refill_550us
 ```
 
 The floor is what a planner would reach if every hole were refilled before the
 next round started (docs/operation.md, Bounds); it leaves out data atoms lost in
 gates, which every planner pays, so no planner can reach it.
 
-`shor15`, 1 ms refill window per band (rounds of 2.06 ms; 7.0 min of wall-clock time
-for the algorithm):
+`refill_1000us`, 1 ms refill window per band (rounds of 2.06 ms):
 
-| Planner | failures per run | paired diff vs `staged` | success | time to a correct answer (min) | holes open (data + ancilla) | moves per round | fewest spares |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| `relay` | **0.404** | -0.0005 ± 0.0002 | **0.667** | **10.43** | 0.027 + 0.14 | 32.1 | 3,498 |
-| `staged` | 0.405 | | 0.667 | 10.44 | 0.007 + 0.21 | 39.0 | 3,395 |
-| `nearest_then_gravity` | 0.453 | +0.049 ± 0.003 | 0.635 | 11.0 | 0.065 + 1.38 | 40.0 | 2,604 |
-| `refill_lines` | 0.524 | +0.119 ± 0.007 | 0.592 | 11.8 | 0.163 + 2.56 | 4.9 | 1,054 |
-| `refill_nearest` | 0.630 | +0.225 ± 0.085 | 0.533 | 13.5 | 0.139 + 2.86 | 5.0 | 1,030 |
-| floor | 0.396 | | 0.673 | 10.35 | 0 | | |
-
-`shor15_fast`, 0.75 ms window (rounds of 1.81 ms; 6.1 min for the algorithm):
-
-| Planner | failures per run | paired diff vs `staged` | success | time to a correct answer (min) | holes open |
+| Planner | predicted errors | paired diff vs `staged` | holes open (data + ancilla) | moves per round | fewest spares |
 |---|---:|---:|---:|---:|---:|
-| `relay` | **0.376** | -0.0081 ± 0.0004 (8 of 8 shots lower) | **0.687** | **8.91** | 0.66 |
-| `staged` | 0.384 | | 0.681 | 8.98 | 0.97 |
-| `refill_lines` | 10.9 | | 2 x 10^-5 | 3 x 10^5 | 26.6 |
-| `nearest_then_gravity` | 1,263 | | 0 | never | 28.0 |
-| `refill_nearest` | 21,432 | | 0 | never | 196.5 |
-| floor | 0.355 | | 0.701 | 8.73 | 0 |
+| `relay` | **0.404** | -0.0005 ± 0.0002 | 0.027 + 0.14 | 32.1 | 3,498 |
+| `staged` | 0.405 | | 0.007 + 0.21 | 39.0 | 3,395 |
+| `nearest_then_gravity` | 0.453 | +0.049 ± 0.003 | 0.065 + 1.38 | 40.0 | 2,604 |
+| `refill_lines` | 0.524 | +0.119 ± 0.007 | 0.163 + 2.56 | 4.9 | 1,054 |
+| `refill_nearest` | 0.630 | +0.225 ± 0.085 | 0.139 + 2.86 | 5.0 | 1,030 |
+| floor | 0.396 | | 0 | | |
 
-`shor15_tight`, 0.55 ms window (rounds of 1.61 ms; 5.4 min for the algorithm):
+`refill_750us`, 0.75 ms window (rounds of 1.81 ms):
 
-| Planner | failures per run | success | time to a correct answer (min) | holes open |
-|---|---:|---:|---:|---:|
-| `relay` | **0.439** | **0.644** | **8.45** | 3.91 |
-| `staged` | 851 | 0 | never | 35.6 |
-| `refill_lines` | 23,711 | 0 | never | 268 |
-| `nearest_then_gravity` | 24,473 | 0 | never | 264 |
-| `refill_nearest` | 26,031 | 0 | never | 320 |
-| floor | 0.324 | 0.723 | 7.53 | 0 |
+| Planner | predicted errors | paired diff vs `staged` | holes open |
+|---|---:|---:|---:|
+| `relay` | **0.376** | -0.0081 ± 0.0004 (8 of 8 shots lower) | 0.66 |
+| `staged` | 0.384 | | 0.97 |
+| `refill_lines` | 10.9 | | 26.6 |
+| `nearest_then_gravity` | 1,263 | | 28.0 |
+| `refill_nearest` | 21,432 | | 196.5 |
+| floor | 0.355 | | 0 |
+
+`refill_550us`, 0.55 ms window (rounds of 1.61 ms):
+
+| Planner | predicted errors | holes open |
+|---|---:|---:|
+| `relay` | **0.439** | 3.91 |
+| `staged` | 851 | 35.6 |
+| `refill_lines` | 23,711 | 268 |
+| `nearest_then_gravity` | 24,473 | 264 |
+| `refill_nearest` | 26,031 | 320 |
+| floor | 0.324 | 0 |
 
 What the tables say:
 
@@ -286,42 +319,38 @@ What the tables say:
   the reservoir, 20-70 rows away; 2-3 holes stay open per round.
   `nearest_then_gravity` keeps the bottom of the reservoir full, which helps the
   first row of patches only.
-* The prize is a shorter window, which shortens the algorithm if the planner keeps
-  up. `staged` falls behind at about 0.6 ms with a quarter to a third of each band's
-  window unused: it fills holes one by one, nearest spare first, and leaves gaps no
-  refill fits in. `relay` packs the window as a knapsack, fills lines of holes with
-  one move when a backlog lines up, and restocks a lane with one collision-free
-  column shift at any depth. At 0.55 ms it keeps 0.44 failures per run and reaches a
-  correct answer in 8.45 min on average, 19% faster than at 1 ms.
+* A shorter window shortens every round, if the planner keeps up. `staged` falls behind
+  at about 0.6 ms with a quarter to a third of each band's window unused: it fills
+  holes one by one, nearest spare first, and leaves gaps no refill fits in. `relay`
+  packs the window as a knapsack, fills lines of holes with one move when a backlog
+  lines up, and restocks a lane with one collision-free column shift at any depth. It
+  keeps up at 0.55 ms, where a round is 22% shorter than at 1 ms.
 * Each band faces about 0.33 ms of refill work per round even with every lane full
   (Tutorial 20). `relay` is busy about 80% of a 0.55 ms window, and the holes that
   wait are queueing: arrivals are random. At 0.5 ms it keeps up on two seeds of four,
   at 0.45 ms on none.
-* Today's machine (`shor15_today`) cannot run the algorithm: about 26 atoms are lost
+* Today's machine (`refill_today`) cannot be kept supplied: about 26 atoms are lost
   per round, the refills settle with about 270 holes open, and at 0.5% physical
   error d = 11 is far too small (d = 41 would be needed). In that overloaded regime
   `staged`'s greedy lines leave fewer holes open than `relay`.
 
-Window sweep: 4 seeds of 2,000 rounds per window (`benchmarks/results/ops_window_sweep.csv`).
-"Kept up" counts the seeds with fewer than one expected failure; times are medians.
+Window sweep: 4 seeds of 2,000 rounds per window
+(`benchmarks/results/ops_window_sweep.csv`), medians. "Kept up" counts the seeds with a
+predicted error below 1.
 
-| window (ms) | floor: failures, time (min) | `relay`: failures, time | kept up | `staged`: failures, time | kept up |
-|---:|---|---|---:|---|---:|
-| 1.00 | 0.396, 10.35 | 0.404, 10.44 | 4 of 4 | 0.405, 10.44 | 4 of 4 |
-| 0.85 | 0.371, 9.36 | 0.386, 9.50 | 4 of 4 | 0.388, 9.51 | 4 of 4 |
-| 0.75 | 0.355, 8.73 | 0.376, 8.91 | 4 of 4 | 0.384, 8.98 | 4 of 4 |
-| 0.65 | 0.339, 8.12 | 0.389, 8.53 | 4 of 4 | 0.453, 9.10 | 4 of 4 |
-| 0.60 | 0.332, 7.82 | 0.411, 8.46 | 4 of 4 | 1.21, 18.9 | 1 of 4 |
-| 0.55 | 0.324, 7.53 | 0.439, **8.44** | 4 of 4 | 575, never | 0 of 4 |
-| 0.50 | 0.317, 7.24 | 1.06, 16.7 | 2 of 4 | 10,141, never | 0 of 4 |
-| 0.45 | 0.310, 6.96 | 7,149, never | 0 of 4 | 22,040, never | 0 of 4 |
+| window (ms) | floor: errors | `relay`: holes open | errors | kept up | `staged`: holes open | errors | kept up |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1.00 | 0.396 | 0.16 | 0.404 | 4 of 4 | 0.21 | 0.405 | 4 of 4 |
+| 0.85 | 0.371 | 0.41 | 0.386 | 4 of 4 | 0.52 | 0.388 | 4 of 4 |
+| 0.75 | 0.355 | 0.66 | 0.376 | 4 of 4 | 0.96 | 0.384 | 4 of 4 |
+| 0.65 | 0.339 | 1.68 | 0.389 | 4 of 4 | 3.53 | 0.453 | 4 of 4 |
+| 0.60 | 0.332 | 2.81 | 0.411 | 4 of 4 | 11.80 | 1.21 | 1 of 4 |
+| 0.55 | 0.324 | 3.88 | 0.439 | 4 of 4 | 35.10 | 575 | 0 of 4 |
+| 0.50 | 0.317 | 8.14 | 1.06 | 2 of 4 | 68.07 | 1.01e+04 | 0 of 4 |
+| 0.45 | 0.310 | 53.10 | 7.15e+03 | 0 of 4 | 142.41 | 2.2e+04 | 0 of 4 |
 
-The shortest time to a correct answer is `relay`'s at 0.55-0.6 ms (8.4-8.5 min), 6%
-below the best `staged` reaches (8.98 min at 0.75 ms) and 19% below either at 1 ms.
-
-The 2,000-round runs are a hundredth of the algorithm; the extrapolation assumes the
-steady state after the warmup holds. Logical errors come from a fit with a
-conservative rule for missing atoms, not from a decoder (docs/operation.md).
+Logical errors come from a scaling formula with a conservative rule for missing atoms,
+not from a decoder (docs/operation.md).
 
 ## Published algorithms on their papers' scenarios (2.5)
 

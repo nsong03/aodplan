@@ -31,6 +31,21 @@ DURATION_STEP = 5e-6   # kernels are tabulated on a 5 us duration grid
 MODEL_VERSION = 3      # bump when the transport model or path shapes change
 
 
+def default_cache_dir() -> str | None:
+    """Where kernels and survival curves are kept between runs: AODPLAN_KERNEL_DIR, or
+    ~/.cache/aodplan. None (memory only) if the variable is empty or the folder cannot
+    be written."""
+    directory = os.environ.get("AODPLAN_KERNEL_DIR")
+    if directory is None:
+        directory = os.path.join(os.path.expanduser("~"), ".cache", "aodplan")
+        try:
+            os.makedirs(directory, exist_ok=True)
+        except OSError:
+            return None
+        return directory if os.access(directory, os.W_OK) else None
+    return directory or None
+
+
 def canonical_shift(dr: int, dc: int) -> tuple[int, int]:
     """(dr, dc) and (-dr, -dc) are the same motion mirrored through the focal plane
     (both focal shifts flip sign), so they share a kernel."""
@@ -113,7 +128,8 @@ class KernelCache:
 
     config    : the physics configuration (part of the disk key).
     directory : where to keep kernels between runs (None: memory only). The
-                AODPLAN_KERNEL_DIR environment variable sets a default.
+                AODPLAN_KERNEL_DIR environment variable sets it; the default is
+                ~/.cache/aodplan. Set the variable to an empty string for memory only.
     profile   : the ramp profile of every path (part of the disk key unless it is
                 the default, minimum jerk).
     """
@@ -125,7 +141,7 @@ class KernelCache:
         self.config = config
         self.n_atoms = n_atoms
         self.profile = profile
-        directory = directory or os.environ.get("AODPLAN_KERNEL_DIR")
+        directory = directory or default_cache_dir()
         tag = "" if profile == "min_jerk" else f"_{profile}"
         self.directory = (FsPath(directory) / f"v{MODEL_VERSION}_{config.key()}{tag}"
                           if directory else None)

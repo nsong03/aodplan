@@ -2,7 +2,8 @@
 phase and amplitude control of the drive (`correction`)."""
 
 from .. import waveform as ghosts
-from . import correction
+from . import correction, wavefront
+from .four_aod import FourAODProgram, compile_four_aod
 from .program import (
                       AxisProgram,
                       MoveProgram,
@@ -13,4 +14,4 @@ from .program import (
 )
 
 __all__ = ["AxisProgram", "MoveProgram", "WaveformProgram", "compile_move", "compile_plan",
-           "hz_per_site", "ghosts", "correction"]
+           "hz_per_site", "ghosts", "correction", "wavefront", "FourAODProgram", "compile_four_aod"]

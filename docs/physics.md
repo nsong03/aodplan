@@ -70,6 +70,8 @@ split by shot and merged.
   lens=...)` to keep one part). `tests/test_physics.py`
   checks the formula against the chirps of the compiled RF program.
 
+* **Four AODs** (`FourAOD`) cancel both lenses; see [architectures.md](architectures.md).
+
 ## Array orientation
 
 `Lattice(angle=θ)` turns the array by θ relative to the AODs: site (r, c) sits at
@@ -116,7 +118,7 @@ the lattice is the same from every site. So an atom's fate depends only on the
 motion class (path kind, shift, duration on a 5 µs grid) and its temperature. A
 kernel tabulates survival and output temperature against input temperature. Shifts
 (dr, dc) and (−dr, −dc) share one kernel. `KernelCache` keeps kernels in memory and,
-under `AODPLAN_KERNEL_DIR`, on disk.
+on disk (`~/.cache/aodplan`, or the folder in `AODPLAN_KERNEL_DIR`).
 
 ## Static atoms and collisions
 
@@ -153,7 +155,7 @@ level off just below 1, as long moves through the lattice do, where a fixed targ
 would pick a point by Monte Carlo noise. Rule `"target"` instead takes the shortest
 duration with S ≥ `target` there and at the next grid point. The scheduler considers
 the L and straight paths and takes the cheaper, skipping a straight path that would
-capture a static atom. Curves are cached in memory and, under `AODPLAN_KERNEL_DIR`,
+capture a static atom. Curves are cached in memory and, in the same folder,
 on disk (one JSON file per configuration, merged across processes).
 `TimeLawScheduler` reproduces the fast model's timing for comparison.
 
@@ -175,7 +177,7 @@ on disk (one JSON file per configuration, merged across processes).
 * The tweezer power is constant. There is no diffraction-efficiency variation
   across the band and no RF passband edge in the referee; `rf.correction` models
   both for analysis (Tutorial 22).
-* Tones are not checked against the AODs' bandwidth. At 371 kHz per site, a 30 MHz
+* Crossed-pair tones are not checked against the AODs' bandwidth. At 371 kHz per site, a 30 MHz
   band holds about 80 sites per axis (`rf.correction.sites_in_band`);
   `WaveformProgram.frequency_range()` reports the band a plan needs.
 * The RF drive is ideal: phases continuous, no chain phase response. What a phase

@@ -22,9 +22,8 @@ Each surface-code round:
 The logical error of each patch in a round follows `CodeModel` from the atoms that
 are missing when the round starts (holes left open by the last refill), the idle
 time that gates and refills add to the round, and the extra erasures: live atoms
-destroyed by moves and data atoms lost in transversal gates. A run extrapolates the
-mean logical error per round to the length of the whole algorithm: its success
-probability, its duration and the expected time to a correct answer.
+destroyed by moves and data atoms lost in transversal gates. It is a formula, not a
+decoder.
 
 Random streams: losses, detection, reloads, the gate schedule and the initial
 filling each have their own stream, drawn the same way whatever the planner does,
@@ -42,7 +41,7 @@ from .layout import ANCILLA, DATA, EMPTY, LANE, LOADING, RESERVOIR, SPARE, Machi
 from .moves import GridMove, apply_grid_move
 from .params import PROJECTED, CodeModel, MachineParams
 from .transport import TransportTable, default_table
-from .workload import ShorWorkload
+from .workload import GateWorkload
 
 __all__ = ["OpView", "OperationalPlanner", "Machine", "RunResult"]
 
@@ -134,8 +133,6 @@ class RunResult:
         moves = self._tail("moves")
         n_full = self.workload_rounds
         lam_mean = float(lam.mean())
-        success = float(np.exp(-lam_mean * n_full))
-        wall = float(t.mean() * n_full)
         return {
             "rounds": len(t), "round_ms": 1e3 * float(t.mean()),
             "round_ms_p95": 1e3 * float(np.percentile(t, 95)),
@@ -153,8 +150,7 @@ class RunResult:
             "spares_min": int(self._tail("spares").min()),
             "spares_end": int(self._tail("spares")[-1]),
             "logical_error_per_round": lam_mean,
-            "algorithm_rounds": n_full, "success": success, "wall_s": wall,
-            "tts_s": wall / success if success > 0 else float("inf"),
+            "reference_rounds": n_full,
         }
 
 
@@ -164,15 +160,15 @@ class Machine:
     layout   : `MachineLayout` (default: `MachineLayout.standard`, d = code distance).
     params   : `MachineParams` (default `PROJECTED`).
     code     : `CodeModel`; its distance must match the layout's patches.
-    workload : `ShorWorkload` (default: Shor for a 4-bit modulus).
+    workload : `GateWorkload` (default: 12 patches, one CNOT per logical step).
     table    : `TransportTable` (default: measured with the default physics).
     start    : initial filling of (lanes, reservoir, loading zone).
     """
 
     def __init__(self, layout: MachineLayout | None = None, params: MachineParams = PROJECTED,
-                 code: CodeModel | None = None, workload: ShorWorkload | None = None,
+                 code: CodeModel | None = None, workload: GateWorkload | None = None,
                  table: TransportTable | None = None, start=(1.0, 0.6, 0.5)):
-        self.workload = workload or ShorWorkload()
+        self.workload = workload or GateWorkload()
         self.code = code or CodeModel(11)
         self.layout = layout or MachineLayout.standard(d=self.code.distance,
                                                        n_patches=self.workload.n_patches,
