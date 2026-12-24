@@ -1,5 +1,36 @@
 # Changelog
 
+## 2.8.0 (2026-12-23)
+
+A bug fix in the full simulation that changes its results, and a model of laser cooling.
+
+- **Fixed: atoms got a new random energy at every move.** The state keeps one number per
+  atom, its energy written as a temperature. Up to 2.7.0 the transport kernels read that
+  number as the temperature of a thermal cloud and drew the atom's energy again at every
+  move, so an atom that was moved several times had several chances to land in the hot tail
+  and be lost. Kernels now start atoms at a definite energy (`sample_energy`,
+  `simulate_transport(ensemble="energy")`), and an atom keeps its energy between moves.
+  All full-simulation results changed. The largest change: `flow_fly`, which moves the same
+  atoms many times, went from last to second on the 100 x 100 array (score 3,328 to 649,
+  with the cooling described next). Single-move results, the fast formula and the refill
+  benchmark are not affected.
+- **Cooling cycles** (`physics.Cooling`). The AODs pause for 2 ms when a move would lift an
+  atom expected at 80 µK or more, and laser light cools all atoms. The time constant comes
+  from published experiments, the threshold from a sweep (`benchmarks/tune_cooling.py`,
+  docs/physics.md). `EpisodeResult.coolings` and `cooling_time` report them, and the score
+  includes the time. Images leave the atoms at 20 µK instead of adding 5 µK.
+- **The scheduler no longer sees simulated energies.** It uses a temperature predicted from
+  the moves made so far (`ArrayState.expected`), interpolates survival between eight
+  temperatures, and adds up the expected loss over the atoms a move carries.
+- Full-size results now average 10 shots instead of 3, and the published algorithms' physics
+  results 30 instead of 6.
+- Survival curves are cached in an append-only file. Rewriting the old one took a third of
+  the run time on large arrays.
+- Fixed: `relay` could reuse the geometry of a layout that no longer exists when several
+  layouts are created in one process.
+- The docs say more plainly which published algorithms do not match their papers' numbers,
+  and that the six earlier ports are simplified.
+
 ## 2.7.0 (2026-12-22)
 
 Four AODs, a faster physics simulation, and plainer docs.

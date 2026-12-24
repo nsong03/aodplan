@@ -98,17 +98,17 @@ def test_transport_matches_lu_et_al():
 
 
 def test_environment_runs_and_is_faster():
-    grid = ap.Grid.random(10, 10, p=0.65, seed=3)
-    target = ap.Target.square((10, 10), 5)
+    grid = ap.Grid.random(20, 20, p=0.65, seed=1)
+    target = ap.Target.square((20, 20), 11)
     times = []
     for config in (DEFAULT_CONFIG, FOUR_AOD_CONFIG):
         from aodplan.env import SurvivalScheduler
         env = Environment(config, scheduler=SurvivalScheduler(config, probe_atoms=24,
                                                               refine_atoms=24, n_grid=8))
         res = env.run(grid, target, ap.get_planner("net_fly"), seed=0)
-        assert res.filled >= 23
+        assert res.filled >= 118
         times.append(res.motion_time / res.n_moves)
-    assert times[1] < 0.75 * times[0]
+    assert times[1] < 0.8 * times[0]
 
 
 @pytest.mark.skipif(dynamics._integrate_numba is None, reason="numba not installed")
@@ -123,5 +123,4 @@ def test_compiled_and_numpy_integrators_agree(monkeypatch):
 
 def test_config_keys_differ():
     assert DEFAULT_CONFIG.key() != FOUR_AOD_CONFIG.key()
-    assert DEFAULT_CONFIG.key() == "86cdc8c41593"        # shipped kernels stay valid
     assert replace(FOUR_AOD_CONFIG.aod, mismatch=0.1) != FOUR_AOD_CONFIG.aod

@@ -82,14 +82,15 @@ Two things to know:
   on a small array a dropped target atom usually costs a whole extra round. A
   planner tuned for one referee can lose under the other: without a price on
   carrying (`c_carry=0`, its default on large arrays), `flow_fly` is 21% cheaper
-  than `net_fly` on the fast model's 100 x 100 square, but 3.3 ms per shot dearer
-  under the physics on a 14 x 14 square. Test under both.
+  than `net_fly` on the fast model's 100 x 100 square, but no cheaper under the
+  physics on a 14 x 14 square (0.7 ± 0.6 ms per shot dearer). With the price it is
+  1.3 ± 0.4 ms cheaper there. Test under both.
 
 Try variants without editing anything: `--planners flow_fly 'flow_fly(c_carry=0)'`.
 And compare against the simplest explanation of your gain. `flow_fly` plans with a
 heavier price on lost atoms than `net_fly` does, so its tables include
 `net_fly(c_kill=10)`: under the fast model `flow_fly` still wins by 5 to 19%, but
-under the physics on small arrays that one weight is the whole of its gain.
+under the physics on small arrays the two are within the noise of each other.
 
 ## 4. Train a CNN on it
 

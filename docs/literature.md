@@ -1,16 +1,17 @@
 # Published algorithms on their own scenarios
 
-aodplan 2.5 reimplements 19 more published rearrangement algorithms (33 planners
-in all) and benchmarks each on the scenario its paper designed it for: the
-paper's array, target and loading probability (`aodplan.scenarios`). This page
-explains how the reimplementations relate to the papers, checks them against the
-numbers the papers report, and gives the results.
+aodplan 2.5 added 19 published rearrangement algorithms, 17 reimplemented from their papers
+and two in their authors' own code. With six simplified ports from earlier versions, 25
+published algorithms are benchmarked on the scenario each paper designed its algorithm for:
+the paper's array, target and loading probability (`aodplan.scenarios`). This page explains
+how the implementations relate to the papers, checks them against the numbers the papers
+report, and gives the results.
 
 Reproduce:
 
 ```bash
 python benchmarks/run_literature.py --shots 30 --workers 2   # fast model, paper scale
-python benchmarks/run_literature.py --physics --shots 6      # physics referee, small versions
+python benchmarks/run_literature.py --physics --shots 30     # physics referee, small versions
 python benchmarks/paper_check.py --shots 100                 # against the papers' numbers
 ```
 
@@ -158,60 +159,73 @@ What the table says:
 
 Each scenario's shrunken version (`Scenario.small`: same shape of problem, about
 the same surplus of atoms) under the physics referee: every move scheduled,
-losses sampled, up to three image-and-replan rounds. Six shots per scenario
-(twelve for targets of 40 sites or fewer); shots that load too few atoms are left
+losses sampled, atoms cooled when needed, up to three image-and-replan rounds. 30 shots per
+scenario (60 for targets of 40 sites or fewer); shots that load too few atoms are left
 out, so the shots column counts the ones played. Time is the whole episode,
-images included. All rows: `benchmarks/results/literature_physics.csv`.
+images included. The last column is the paired difference in cost (time plus 10 ms per empty
+target site) and its standard error. All rows: `benchmarks/results/literature_physics.csv`.
 
-| Scenario (small version) | Planner | Shots | Success | Fill | Rounds | Moves | Time (ms) | Lost | `flow_fly` success, time (ms) |
-|---|---|---|---|---|---|---|---|---|---|
-| `endres2016_1d` (1x30, 15 sites) | `endres2016` | 10 | 100% | 1.000 | 1.00 | 8 | 22.2 | 0.1 | 100%, 21.6 |
-| `barredo2016_checker50` (8x8, 32 sites) | `barredo2016` | 4 | 100% | 1.000 | 1.25 | 17 | 24.8 | 0.8 | 100%, 24.4 |
-|  | `schymik2020_lsap1` | 4 | 100% | 1.000 | 1.25 | 16 | 24.6 | 0.8 |  |
-|  | `schymik2020_lsap2` | 4 | 100% | 1.000 | 1.25 | 16 | 24.6 | 0.8 |  |
-| `ohl_de_mello2019_10x10` (10x10, 25 sites) | `ohl_de_mello2019` | 6 | 100% | 1.000 | 1.17 | 18 | 24.3 | 0.8 | 100%, 24.8 |
-|  | `barredo2016` | 6 | 100% | 1.000 | 1.17 | 20 | 24.6 | 0.8 |  |
-| `schymik2020_14x14` (11x11, 49 sites) | `schymik2020_compression` | 6 | 100% | 1.000 | 1.17 | 43 | 27.9 | 0.7 | 100%, 24.6 |
-|  | `schymik2020_lsap1` | 6 | 100% | 1.000 | 1.17 | 43 | 28.2 | 0.7 |  |
-|  | `schymik2020_lsap2` | 6 | 100% | 1.000 | 1.17 | 45 | 28.0 | 0.7 |  |
-|  | `barredo2016` | 6 | 100% | 1.000 | 1.17 | 49 | 28.9 | 0.8 |  |
-| `sheng2021_14x14` (11x11, 49 sites) | `sheng2021_hca` | 6 | 100% | 1.000 | 1.17 | 30 | 28.1 | 0.7 | 100%, 30.6 |
-|  | `sheng2021_asa` | 6 | 100% | 1.000 | 1.17 | 33 | 28.2 | 0.8 |  |
-|  | `ohl_de_mello2019` | 6 | 100% | 1.000 | 1.17 | 47 | 29.3 | 0.8 |  |
-| `ebadi2021_256` (12x14, 49 sites) | `ebadi2021` | 6 | 67% | 0.993 | 2.33 | 68 | 45.6 | 3.7 | 100%, 26.0 |
-| `tian2023_15x15` (10x10, 49 sites) | `psca` | 6 | 17% | 0.946 | 2.67 | 110 | 59.4 | 7.5 | 100%, 25.4 |
-| `tetris_pca_30x30` (16x16, 100 sites) | `wang2023_tetris` | 6 | 0% | 0.780 | 2.17 | 490 | 182.1 | 38.2 | 100%, 34.5 |
-|  | `zhu2024_pca` | 6 | 83% | 0.998 | 1.83 | 71 | 42.8 | 2.8 |  |
-| `cooper_32x64` (24x12, 144 sites) | `cimring2023_redrec` | 6 | 83% | 0.998 | 1.83 | 66 | 43.2 | 3.3 | 83%, 41.0 |
-|  | `afiouni2025_bird` | 6 | 83% | 0.998 | 2.33 | 67 | 48.8 | 4.0 |  |
-| `elsabeh2023_16x32` (20x10, 100 sites) | `elsabeh2023_aro` | 6 | 100% | 1.000 | 2.17 | 120 | 53.2 | 4.8 | 100%, 32.1 |
-|  | `cimring2023_redrec` | 6 | 100% | 1.000 | 2.00 | 48 | 40.3 | 2.7 |  |
-|  | `afiouni2025_bird` | 6 | 100% | 1.000 | 1.33 | 45 | 33.3 | 1.5 |  |
-| `guo2024_30x30` (16x16, 100 sites) | `compression` | 6 | 0% | 0.815 | 2.50 | 454 | 193.9 | 35.3 | 100%, 34.5 |
-| `savola2025_40x40` (14x14, 121 sites) | `savola2025_atlas` | 6 | 67% | 0.997 | 2.33 | 72 | 49.9 | 4.0 | 100%, 31.0 |
-| `sturm2026_32x32` (14x14, 100 sites) | `sturm2026` | 6 | 100% | 1.000 | 1.67 | 36 | 33.2 | 2.2 | 100%, 29.6 |
-| `harle2026_12x12` (10x10, 49 sites) | `harle2026_parhungarian` | 6 | 100% | 1.000 | 1.83 | 42 | 35.0 | 1.5 | 100%, 26.6 |
-|  | `harle2026_parlbap` | 6 | 100% | 1.000 | 1.50 | 43 | 31.8 | 1.3 |  |
-|  | `vala2005_bc` | 6 | 67% | 0.990 | 2.17 | 50 | 40.8 | 2.8 |  |
-|  | `harle2026_genbalance` | 6 | 100% | 1.000 | 1.83 | 44 | 35.7 | 1.5 |  |
-|  | `assignment` | 6 | 100% | 1.000 | 1.83 | 32 | 35.0 | 1.3 |  |
-| `zhang2025_20x20` (8x18, 64 sites) | `zhang2025_pcfa` | 5 | 80% | 0.994 | 2.00 | 76 | 49.8 | 2.4 | 100%, 28.9 |
-| `li2025_32x32` (16x16, 100 sites) | `li2025_ppm` | 6 | 100% | 1.000 | 1.67 | 52 | 39.5 | 2.3 | 100%, 34.5 |
+| Scenario (small version) | Planner | Shots | Success | Rounds | Moves | Time (ms) | Atoms lost | Cost vs `flow_fly` (ms) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `endres2016_1d` (1x30, 15 sites) | `endres2016` | 53 | 98% | 1.19 | 7 | 23.7 | 0.4 | +1.0 ± 0.7 |
+|  | `flow_fly` | 53 | 98% | 1.13 | 4 | 22.7 | 0.3 |  |
+| `barredo2016_checker50` (8x8, 32 sites) | `barredo2016` | 27 | 81% | 1.26 | 19 | 25.0 | 0.8 | +3.2 ± 1.3 |
+|  | `schymik2020_lsap1` | 27 | 81% | 1.22 | 18 | 24.3 | 0.8 | +2.6 ± 1.3 |
+|  | `schymik2020_lsap2` | 27 | 89% | 1.15 | 18 | 23.5 | 0.6 | +0.7 ± 0.7 |
+|  | `flow_fly` | 27 | 93% | 1.15 | 12 | 23.2 | 0.6 |  |
+| `ohl_de_mello2019_10x10` (10x10, 25 sites) | `ohl_de_mello2019` | 60 | 100% | 1.27 | 18 | 25.1 | 0.8 | +1.7 ± 0.5 |
+|  | `barredo2016` | 60 | 100% | 1.30 | 20 | 25.6 | 0.9 | +2.3 ± 0.6 |
+|  | `flow_fly` | 60 | 100% | 1.22 | 7 | 23.4 | 0.8 |  |
+| `schymik2020_14x14` (11x11, 49 sites) | `schymik2020_compression` | 30 | 100% | 1.47 | 43 | 30.2 | 1.1 | +3.0 ± 1.0 |
+|  | `schymik2020_lsap1` | 30 | 97% | 1.47 | 41 | 30.0 | 1.2 | +3.2 ± 1.2 |
+|  | `schymik2020_lsap2` | 30 | 100% | 1.40 | 44 | 29.4 | 1.0 | +2.2 ± 1.0 |
+|  | `barredo2016` | 30 | 97% | 1.60 | 46 | 32.4 | 1.3 | +5.5 ± 1.7 |
+|  | `flow_fly` | 30 | 100% | 1.47 | 14 | 27.2 | 1.1 |  |
+| `sheng2021_14x14` (11x11, 49 sites) | `sheng2021_hca` | 28 | 100% | 1.39 | 28 | 29.2 | 0.9 | +1.1 ± 0.8 |
+|  | `sheng2021_asa` | 28 | 100% | 1.36 | 30 | 28.7 | 0.9 | +0.6 ± 0.7 |
+|  | `ohl_de_mello2019` | 28 | 100% | 1.54 | 44 | 32.6 | 1.2 | +4.5 ± 1.0 |
+|  | `flow_fly` | 28 | 100% | 1.50 | 15 | 28.1 | 1.2 |  |
+| `ebadi2021_256` (12x14, 49 sites) | `ebadi2021` | 30 | 100% | 1.53 | 58 | 35.8 | 1.9 | +8.0 ± 1.0 |
+|  | `flow_fly` | 30 | 100% | 1.53 | 13 | 27.8 | 1.8 |  |
+| `tian2023_15x15` (10x10, 49 sites) | `psca` | 30 | 97% | 1.53 | 70 | 39.6 | 1.5 | +16.5 ± 2.5 |
+|  | `flow_fly` | 30 | 100% | 1.20 | 9 | 23.4 | 1.0 |  |
+| `tetris_pca_30x30` (16x16, 100 sites) | `wang2023_tetris` | 30 | 43% | 2.60 | 496 | 167.4 | 6.7 | +148.1 ± 10.1 |
+|  | `zhu2024_pca` | 30 | 97% | 2.00 | 68 | 41.7 | 2.7 | +6.1 ± 1.5 |
+|  | `flow_fly` | 30 | 97% | 1.87 | 27 | 35.6 | 2.3 |  |
+| `cooper_32x64` (24x12, 144 sites) | `cimring2023_redrec` | 30 | 77% | 2.27 | 64 | 46.1 | 4.2 | +6.6 ± 2.9 |
+|  | `afiouni2025_bird` | 30 | 83% | 2.13 | 63 | 44.2 | 4.0 | +3.7 ± 2.2 |
+|  | `flow_fly` | 30 | 83% | 2.00 | 35 | 39.8 | 3.8 |  |
+| `elsabeh2023_16x32` (20x10, 100 sites) | `elsabeh2023_aro` | 30 | 90% | 1.87 | 115 | 49.7 | 2.6 | +16.6 ± 2.4 |
+|  | `cimring2023_redrec` | 30 | 87% | 1.83 | 45 | 37.4 | 2.5 | +4.3 ± 2.2 |
+|  | `afiouni2025_bird` | 30 | 90% | 1.70 | 44 | 35.4 | 2.3 | +2.3 ± 2.1 |
+|  | `flow_fly` | 30 | 90% | 1.67 | 25 | 33.5 | 2.3 |  |
+| `guo2024_30x30` (16x16, 100 sites) | `compression` | 30 | 20% | 2.70 | 441 | 165.6 | 7.9 | +153.0 ± 8.7 |
+|  | `flow_fly` | 30 | 97% | 1.87 | 27 | 35.6 | 2.3 |  |
+| `savola2025_40x40` (14x14, 121 sites) | `savola2025_atlas` | 29 | 76% | 1.83 | 64 | 43.9 | 2.8 | +12.1 ± 1.8 |
+|  | `flow_fly` | 29 | 79% | 1.72 | 25 | 32.6 | 2.7 |  |
+| `sturm2026_32x32` (14x14, 100 sites) | `sturm2026` | 30 | 90% | 1.73 | 35 | 33.1 | 2.5 | +3.9 ± 2.1 |
+|  | `flow_fly` | 30 | 93% | 1.57 | 20 | 29.6 | 2.2 |  |
+| `harle2026_12x12` (10x10, 49 sites) | `harle2026_parhungarian` | 29 | 97% | 1.48 | 41 | 31.1 | 1.2 | +5.1 ± 1.4 |
+|  | `harle2026_parlbap` | 29 | 100% | 1.41 | 41 | 30.5 | 1.1 | +3.5 ± 0.9 |
+|  | `vala2005_bc` | 29 | 97% | 1.62 | 41 | 33.4 | 1.3 | +6.7 ± 1.3 |
+|  | `harle2026_genbalance` | 29 | 100% | 1.38 | 41 | 30.5 | 0.9 | +3.4 ± 0.8 |
+|  | `assignment` | 29 | 97% | 1.48 | 29 | 32.0 | 1.1 | +5.7 ± 1.1 |
+|  | `flow_fly` | 29 | 97% | 1.38 | 13 | 26.3 | 1.1 |  |
+| `zhang2025_20x20` (8x18, 64 sites) | `zhang2025_pcfa` | 26 | 92% | 1.77 | 78 | 46.4 | 1.7 | +14.8 ± 1.6 |
+|  | `flow_fly` | 26 | 96% | 1.65 | 18 | 32.3 | 1.4 |  |
+| `li2025_32x32` (16x16, 100 sites) | `li2025_ppm` | 30 | 100% | 1.97 | 50 | 40.8 | 2.4 | +4.8 ± 1.4 |
+|  | `flow_fly` | 30 | 97% | 1.87 | 27 | 35.6 | 2.3 |  |
 
 What the table says:
 
-* **Imaging dominates the clock on arrays this small**, so planners that finish in
-  one round end within a few milliseconds of each other. Some single-tweezer
-  planners finish slightly ahead of `flow_fly` here (HCA 28.1 ms against 30.6 on
-  the Sheng scenario, where `flow_fly` needed a second round more often); with six
-  shots these differences are within the noise.
-* **What separates planners is loss.** The three earlier ports whose line moves
-  legalize into hundreds of rigid moves fail: QRM-style `compression` (454 moves,
-  35 atoms lost per shot, no shot filled), `wang2023_tetris` (490 moves, none
-  filled) and `psca` (110 moves, one shot in six filled). The other two earlier
-  ports do better: `li2025_ppm` fills every shot, and `zhang2025_pcfa`, on the
-  paper's own 8x18 example, four of five.
-* **Of the 2.5 reimplementations, most fill every played shot**; those that miss
-  some are the ones with the most moves or carried atoms: ATLAS and `ebadi2021`
-  (four of six), Balance & Compact (four of six), red-rec, bird and PCA (five of
-  six; `flow_fly` also fills five of six on the red-rec scenario).
+* **`flow_fly` has the lowest mean cost on every scenario**, but on arrays this small the lead
+  is modest: images take most of the time. For 8 of the 32 rows it is less than two standard
+  errors: `endres2016`, `sheng2021_hca`, `sheng2021_asa`, `schymik2020_lsap2`, `sturm2026`,
+  bird on both of its scenarios and red-rec on the 20x10 one. For most of the others it is 7%
+  to 34% of `flow_fly`'s cost.
+* **The planners far behind are those that make many moves.** QRM-style `compression` (441 moves)
+  and `wang2023_tetris` (496) cost five times as much as `flow_fly` and fill 20% and 43% of the
+  shots; `psca`, `elsabeh2023_aro` and `zhang2025_pcfa` cost 45% to 70% more. All five make 70
+  moves or more per shot.
+* **Red-rec against bird:** bird has the lower mean on both shared scenarios, as Afiouni et al.
+  find, by less than the noise.

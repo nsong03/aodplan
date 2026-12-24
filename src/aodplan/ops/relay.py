@@ -81,7 +81,8 @@ def _context(view: OpView) -> dict:
     source_row = np.array([(r < top or r in lane_rows) and not L.live[r].any() for r in range(H)])
     ctx = {"w": w, "bands": bands, "lane_cols": lane_cols, "lane_rows": lane_rows,
            "source_row": source_row,
-           "code": CodeModel(L.patches[0].d), "spare_slot": spare_slot}
+           "code": CodeModel(L.patches[0].d), "spare_slot": spare_slot,
+           "alive": (L, T)}     # the key holds their ids: keep them from being reused
     _CACHE.clear()
     _CACHE[key] = ctx
     return ctx

@@ -8,7 +8,7 @@
               space (minimum-jerk ramp, 87Rb at 15 uK).
 * rearrange : full episodes (images, moves, sampled losses, up to three rounds) for
               several planners on the same random loadings with both architectures.
-* large     : three full-size shots (50 x 200 zone or 100 x 100 square), six planners.
+* large     : ten full-size shots (50 x 200 zone or 100 x 100 square), six planners.
 
 Results: benchmarks/results/arch_*.csv, discussed in docs/architectures.md.
 """
@@ -89,13 +89,17 @@ def rearrange(workers, shots, only=None):
             pd.concat(tables).to_csv(path, index=False)
 
 
-def large(which, shots):
+def large(which, shots, resume=False):
     task = Task.storage_zone() if which == "storage" else Task.square(100)
-    rows = []
-    for shot in range(shots or 3):
+    path = OUT / f"arch_large_{which}.csv"
+    rows = pd.read_csv(path).to_dict("records") if resume and path.exists() else []
+    done = {(r["shot"], r["planner"]) for r in rows if r["arch"] == "four"}
+    for shot in range(shots or 10):
         grid, target = task.instance(shot)
         for spec in ("li2025_ppm", "assignment", "cimring2023_redrec", "sturm2026",
                      "net_fly(c_kill=10)", "flow_fly"):
+            if (shot, spec) in done:
+                continue
             planner, memo = get_planner(spec), {}
 
             def plan(g, t, planner=planner, memo=memo):
@@ -114,7 +118,7 @@ def large(which, shots):
                 print({k: rows[-1][k] for k in ("planner", "arch", "shot", "simulation_s",
                                                 "motion_ms", "defects", "moves", "atom_moves",
                                                 "atoms_lost", "cost")}, flush=True)
-                pd.DataFrame(rows).to_csv(OUT / f"arch_large_{which}.csv", index=False)
+                pd.DataFrame(rows).to_csv(path, index=False)
 
 
 if __name__ == "__main__":
@@ -123,7 +127,8 @@ if __name__ == "__main__":
     p.add_argument("--task", choices=["storage", "square"], default="storage")
     p.add_argument("--workers", type=int, default=None)
     p.add_argument("--shots", type=int, default=None)
+    p.add_argument("--resume", action="store_true", help="keep the shots already played (large)")
     p.add_argument("--archs", nargs="+", choices=list(ARCHS), help="rerun only these (rearrange)")
     a = p.parse_args()
     {"transport": transport, "rearrange": lambda: rearrange(a.workers, a.shots, a.archs),
-     "large": lambda: large(a.task, a.shots)}[a.what]()
+     "large": lambda: large(a.task, a.shots, a.resume)}[a.what]()

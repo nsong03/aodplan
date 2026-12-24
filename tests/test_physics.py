@@ -13,6 +13,7 @@ from aodplan.physics import (
     make_path,
     pass_heating,
     peak_depth_fraction,
+    sample_energy,
     sample_thermal,
     simulate_transport,
 )
@@ -173,3 +174,39 @@ def test_two_aod_lens_from_the_rf_program():
         _, vel, _ = path.state(t, C.lattice.pitch)
         z = beam.focal_shifts(vel[:, 0], vel[:, 1], C.aod)[k]
         assert np.allclose(z, lam * F**2 / v**2 * fdot, rtol=1e-6, atol=1e-15)
+
+
+def test_definite_energy_sampling():
+    t = np.array([5e-6, 30e-6, 100e-6, 150e-6]).repeat(50)
+    _, _, e = sample_energy(t, C, rng=0)
+    assert np.allclose(e / (3 * KB), t, rtol=1e-6)
+
+
+def test_atoms_keep_their_energy_between_moves():
+    """Many gentle moves neither shuffle energies nor lose atoms (a thermal redraw at
+    every move would lose about a third of these atoms)."""
+    rng = np.random.default_rng(0)
+    k = build_kernel("L", 0, 1, 1e-3, C, n_atoms=64)
+    start = 15e-6 * rng.gamma(3.0, 1 / 3, size=2000)
+    temps, alive = start.copy(), np.ones(2000, bool)
+    for _ in range(30):
+        ok, new = k.apply(temps, rng)
+        alive &= ok
+        temps = np.where(ok, new, 1e-6)
+    assert alive.mean() > 0.99
+    assert np.corrcoef(start[alive], temps[alive])[0, 1] > 0.9
+
+
+def test_kernel_chain_matches_a_continuous_simulation():
+    """Applying a kernel k times gives the same losses as following each atom."""
+    path, n = make_path(0, 1, "L", 150e-6), 1500
+    k = build_kernel("L", 0, 1, 150e-6, C, n_atoms=384)
+    rng = np.random.default_rng(1)
+    start = 15e-6 * rng.gamma(3.0, 1 / 3, size=n)
+    chain, direct = start.copy(), start.copy()
+    for step in range(4):
+        ok, new = k.apply(chain, rng)
+        chain = new[ok]
+        r = simulate_transport(path, direct, C, rng=step, ensemble="energy")
+        direct = r.temperature_out[r.survived]
+    assert len(chain) / n == pytest.approx(len(direct) / n, abs=0.05)

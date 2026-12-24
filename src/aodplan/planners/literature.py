@@ -1,6 +1,6 @@
 """
-Literature-benchmark solvers, each implementing a published rearrangement
-algorithm faithfully, named <first-author><year>_<algorithm>:
+Simplified ports of three published rearrangement algorithms, named
+<first-author><year>_<algorithm>:
 
   wang2023_tetris  -- Wang et al., "Accelerating the Assembly of Defect-Free
                       Atomic Arrays with Maximum Parallelisms", Phys. Rev.
@@ -29,9 +29,10 @@ model rather than a 2D row x column "rectangle grab".)
 Each solver returns a list of `LineMove` and reaches 100% fill; batch afterward to
 fuse compatible moves as with the other solvers.
 
-Fidelity note. These are faithful reimplementations of the *algorithms* on our
-grid/move model, not bit-exact reproductions of each paper's hardware waveform
-details. Cite as "<name>-style" where exactness matters.
+Fidelity note. These ports keep each algorithm's main steps but shift one line by
+one offset at a time, so they need many more moves than the papers report (360
+against 35 for Li et al. at 1,024 atoms, for example; docs/literature.md). Cite them
+as "<name>-style".
 """
 
 from __future__ import annotations

@@ -74,56 +74,63 @@ is the total time the AODs move per shot, over all rounds.
 
 | Motion per shot (ms), crossed → four | 14 × 14, 8 × 8 target | 12 × 24, 5-row target | 30 × 30, 18 × 18 target |
 |---|---:|---:|---:|
-| `net_fly(c_kill=10)` | 3.4 → 1.9 | 9.1 → 5.1 | 23.0 → 12.3 |
-| `flow_fly` | 3.4 → 2.0 | 9.3 → 5.3 | 22.0 → 12.5 |
-| `li2025_ppm` | 4.8 → 2.8 | 15.3 → 8.1 | 33.3 → 17.4 |
-| `sturm2026` | 5.3 → 3.4 | 13.8 → 8.0 | 37.3 → 21.9 |
-| `assignment` | 6.1 → 3.7 | 16.2 → 8.8 | 44.7 → 22.9 |
-| `cimring2023_redrec` | 6.1 → 3.7 | 13.9 → 8.0 | 42.5 → 23.9 |
-| `rect_fly_hybrid` | 6.7 → 3.6 | 19.5 → 9.6 | 57.0 → 27.3 |
-| `barredo2016` | 8.2 → 6.3 | 31.3 → 22.1 | 103.7 → 68.4 |
-| `flow_fly`, 10% lens mismatch | → 2.0 | → 5.3 | → 12.5 |
-| `flow_fly`, 60% tweezer depth | → 3.2 | → 9.0 | → 22.1 |
-| `flow_fly`, 60% tweezer and static depth | → 3.1 | → 8.1 | → 19.4 |
+| `flow_fly` | 2.8 → 1.7 | 8.2 → 4.4 | 18.5 → 10.4 |
+| `net_fly(c_kill=10)` | 2.9 → 1.7 | 8.1 → 4.4 | 20.0 → 10.9 |
+| `li2025_ppm` | 4.1 → 2.5 | 13.8 → 7.2 | 29.5 → 16.2 |
+| `sturm2026` | 4.5 → 3.0 | 12.3 → 7.0 | 31.7 → 17.5 |
+| `cimring2023_redrec` | 5.1 → 3.0 | 12.3 → 6.9 | 35.2 → 18.7 |
+| `assignment` | 5.2 → 3.1 | 15.1 → 7.7 | 38.9 → 20.3 |
+| `rect_fly_hybrid` | 5.8 → 3.0 | 15.9 → 7.0 | 46.3 → 20.1 |
+| `barredo2016` | 7.1 → 5.2 | 25.8 → 18.6 | 71.2 → 54.2 |
+| `flow_fly`, 10% lens mismatch | → 1.7 | → 4.4 | → 10.5 |
+| `flow_fly`, 60% tweezer depth | → 2.5 | → 6.4 | → 15.5 |
+| `flow_fly`, 60% tweezer and static depth | → 2.5 | → 6.6 | → 15.5 |
 
-Full-size arrays, 3 shots each:
+Full-size arrays, 10 shots each:
 
 **50 × 200 array, bottom 20 rows as the target (4,000 sites)**
 
-| | Score: crossed → four | Motion (ms) | Empty target sites | Atoms lost | Atom moves (crossed) |
-|---|---:|---:|---:|---:|---:|
-| `net_fly(c_kill=10)` | 758 → 490 | 491 → 264 | 23 → 19 | 245 → 202 | 1,961 |
-| `li2025_ppm` | 1,091 → 642 | 821 → 408 | 23 → 19 | 284 → 196 | 1,994 |
-| `flow_fly` | 1,359 → 689 | 632 → 299 | 69 → 35 | 486 → 302 | 7,245 |
-| `assignment` | 1,257 → 709 | 970 → 463 | 25 → 21 | 344 → 214 | 2,392 |
-| `cimring2023_redrec` | 1,535 → 807 | 945 → 460 | 55 → 31 | 384 → 233 | 5,529 |
-| `sturm2026` | 1,567 → 840 | 950 → 473 | 58 → 33 | 396 → 253 | 5,687 |
+| | Score: crossed → four | Motion (ms) | Cooling cycles | Empty target sites | Atoms lost | Atom moves (crossed) |
+|---|---:|---:|---:|---:|---:|---:|
+| `net_fly(c_kill=10)` | 647 → 474 | 396 → 223 | 0 → 0 | 21 → 21 | 218 → 189 | 1,954 |
+| `flow_fly` | 686 → 494 | 410 → 230 | 6 → 1 | 22 → 22 | 256 → 224 | 6,005 |
+| `li2025_ppm` | 906 → 596 | 640 → 353 | 2 → 0 | 22 → 20 | 246 → 188 | 1,966 |
+| `sturm2026` | 949 → 575 | 684 → 327 | 1 → 0 | 22 → 21 | 258 → 183 | 5,077 |
+| `cimring2023_redrec` | 954 → 576 | 692 → 325 | 0 → 0 | 22 → 21 | 259 → 183 | 5,090 |
+| `assignment` | 1,067 → 650 | 707 → 404 | 44 → 0 | 23 → 21 | 281 → 194 | 2,318 |
 
 **100 × 100 array, central 60 × 60 as the target (3,600 sites)**
 
-| | Score: crossed → four | Motion (ms) | Empty target sites | Atoms lost | Atom moves (crossed) |
-|---|---:|---:|---:|---:|---:|
-| `net_fly(c_kill=10)` | 671 → 435 | 438 → 218 | 19 → 18 | 317 → 272 | 1,724 |
-| `li2025_ppm` | 849 → 530 | 612 → 304 | 20 → 19 | 258 → 191 | 1,576 |
-| `assignment` | 1,102 → 583 | 768 → 357 | 29 → 19 | 346 → 212 | 2,005 |
-| `sturm2026` | 1,008 → 637 | 771 → 403 | 20 → 19 | 317 → 238 | 3,863 |
-| `cimring2023_redrec` | 2,959 → 1,184 | 979 → 444 | 194 → 70 | 618 → 326 | 8,404 |
-| `flow_fly` | 3,328 → 1,892 | 684 → 286 | 260 → 157 | 984 → 608 | 20,855 |
+| | Score: crossed → four | Motion (ms) | Cooling cycles | Empty target sites | Atoms lost | Atom moves (crossed) |
+|---|---:|---:|---:|---:|---:|---:|
+| `net_fly(c_kill=10)` | 603 → 406 | 357 → 187 | 1 → 0 | 20 → 18 | 307 → 262 | 1,702 |
+| `flow_fly` | 649 → 432 | 332 → 186 | 28 → 0 | 22 → 21 | 279 → 237 | 11,881 |
+| `li2025_ppm` | 737 → 494 | 507 → 270 | 0 → 0 | 19 → 18 | 234 → 181 | 1,560 |
+| `sturm2026` | 797 → 489 | 566 → 273 | 1 → 0 | 19 → 18 | 250 → 183 | 3,822 |
+| `cimring2023_redrec` | 906 → 538 | 569 → 284 | 24 → 0 | 25 → 21 | 261 → 195 | 6,550 |
+| `assignment` | 940 → 525 | 594 → 324 | 50 → 0 | 20 → 16 | 282 → 192 | 1,941 |
 
-Score is total time in ms plus 10 ms per empty target site; lower is better.
+Score is total time in ms (motion, images, cooling) plus 10 ms per empty target site. The
+planner's own computing time is not included. A cooling cycle takes 2 ms
+([physics.md](physics.md#cooling-between-moves)). Lower is better.
 
-* Four AODs cut the motion by about 40% on the small arrays (about 30% for the
-  single-tweezer algorithm) and by about half on the large ones. Fewer atoms are lost, because moves are shorter in time.
-* On small arrays the 10 ms images take most of the time, so the score changes less.
-* The ranking of the algorithms hardly changes.
-* A 10% lens mismatch costs nothing measurable.
-* Trap depth matters. At 60% of the tweezer depth, atoms pass static traps less safely: a
-  few in a thousand to 2% are lost per move at any speed. The scheduler then slows those
-  moves, and the advantage is gone on small arrays. In free space it remains.
-* `flow_fly` has the best score in the fast formula but not here. It slides wide groups of
-  atoms again and again; they heat up and fall out in later rounds. The formula has no
-  temperature. As a check, we ran one 100 × 100 shot (crossed pair) with every atom reset to
-  its starting temperature before each move: `flow_fly`'s score fell from 3,358 to 565.
+* **Motion.** Four AODs cut it by 43% to 53% on the full-size arrays, and by 33% to 57% on the
+  small ones (about 25% for `barredo2016`, whose single-atom moves are short). Moves are shorter in time, so fewer atoms are lost to the vacuum, and atoms are
+  heated less.
+* **Cooling.** With four AODs almost no cooling cycles are needed. With the crossed pair,
+  `assignment` needs 44 to 50 per shot, about 0.1 s.
+* **Images.** On small arrays the 10 ms images take most of the time, so the score changes less.
+* **Ranking.** `net_fly(c_kill=10)` and `flow_fly` lead with both devices. The order of the
+  others changes: `sturm2026` and `cimring2023_redrec` gain most, and pass `li2025_ppm` on the
+  50 × 200 array.
+* **Lens mismatch.** 10% costs nothing measurable.
+* **Trap depth.** At 60% of the tweezer depth atoms pass static traps less safely, so the
+  scheduler slows the moves. `flow_fly` then moves for 13% to 22% less time than with a
+  crossed pair at full depth, instead of 39% to 47% less.
+* **Range.** `first_band` limits one move to 107 sites. Two planners exceed that on the
+  50 × 200 array: `assignment` in 1% to 2% of its moves, and `li2025_ppm` in 4 moves on one
+  shot (first three shots checked). The simulation runs those moves anyway; a real device would split
+  each into two.
 
 ```bash
 python benchmarks/run_architectures.py transport

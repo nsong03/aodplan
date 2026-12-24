@@ -42,7 +42,9 @@ def _one(args):
     from aodplan.env import SurvivalScheduler
     from aodplan.physics import DEFAULT_CONFIG
 
-    s = SurvivalScheduler(DEFAULT_CONFIG, t_max=t_max, n_grid=n_grid)
+    # a refill moves an atom of unknown history: use a thermal cloud at 30 uK
+    s = SurvivalScheduler(DEFAULT_CONFIG, t_max=t_max, n_grid=n_grid,
+                          reference_temperature=30e-6)
     g = s.grid()
     for j in range(len(g)):                     # refine every point that could be used
         if s.curve("L", a, b)[j] >= 0.9:

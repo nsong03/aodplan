@@ -10,9 +10,11 @@ from aodplan.env import (
     ScheduledMove,
     SurvivalScheduler,
     TimeLawScheduler,
+    cooling_cycle,
     execute_move,
+    needs_cooling,
 )
-from aodplan.physics import DEFAULT_CONFIG, KernelCache, Losses
+from aodplan.physics import DEFAULT_CONFIG, Cooling, KernelCache, Losses
 
 LOSSLESS = DEFAULT_CONFIG.replace(losses=Losses(transfer_survival=1.0, image_survival=1.0,
                                                 vacuum_lifetime=1e9, transfer_heating=0.0,
@@ -72,6 +74,23 @@ def test_scheduler_picks_the_cheapest_duration():
     t = SurvivalScheduler(LOSSLESS, probe_atoms=16, n_grid=6, rule="target", target=0.99)
     t._curves = s._curves
     assert t.fastest("L", 0, 3) == pytest.approx(g[3])     # first of two passing points
+
+
+def test_curves_are_cached_on_disk(tmp_path):
+    """Written one curve per line, read back, and the better-sampled entry counts."""
+    kw = dict(probe_atoms=8, refine_atoms=16, n_grid=6, cache_file=str(tmp_path / "c.jsonl"))
+    a = SurvivalScheduler(LOSSLESS, **kw)
+    t = a.choose("L", np.int64(0), np.int64(3), np.array([10e-6, 70e-6]))
+    b = SurvivalScheduler(LOSSLESS, **kw)
+    assert b._curves.keys() == a._curves.keys() and len(b._curves) == 3
+    assert all(np.array_equal(b._curves[k], a._curves[k]) for k in a._curves)
+    assert b.choose("L", 0, 3, np.array([10e-6, 70e-6])) == t
+
+
+def test_hot_atoms_get_slower_moves():
+    s = SurvivalScheduler(LOSSLESS, probe_atoms=48, refine_atoms=48, n_grid=10)
+    cold, hot = s.fastest("L", 0, 5, 20e-6), s.fastest("L", 0, 5, 110e-6)
+    assert cold < hot
 
 
 def test_longer_moves_take_longer():
@@ -135,3 +154,58 @@ def test_images_draw_from_their_own_stream():
     a = env.run(g, t, ap.get_planner("net_fly"), seed=7)
     b = env.run(g, t, ap.get_planner("li2025_ppm"), seed=7)
     assert np.array_equal(a.final.occ, b.final.occ)
+
+
+def test_a_cooling_cycle_costs_time_and_cools():
+    """Excess energy decays as exp(-t / 1.1 ms); atoms keep their energy otherwise."""
+    cfg = LOSSLESS.replace(cooling=Cooling(duration=2.2e-3))
+    st = ArrayState.load(ap.Grid(np.ones((20, 20), bool)), 115e-6)
+    cooling_cycle(st, cfg, np.random.default_rng(0))
+    assert st.expected[0, 0] == pytest.approx(15e-6 + 100e-6 * np.exp(-2))
+    assert np.nanmean(st.temp) == pytest.approx(st.expected[0, 0], rel=0.05)
+
+
+def test_cooling_runs_when_a_lifted_atom_is_expected_to_be_hot():
+    cfg = LOSSLESS.replace(cooling=Cooling(threshold=60e-6))
+    st = _state("#.#...")
+    st.expected[0, 2] = 70e-6
+    assert needs_cooling(st, RectMove(0, 0, 1, 3, 0, 3), cfg)
+    assert not needs_cooling(st, RectMove(0, 0, 1, 2, 0, 3), cfg)      # the hot one stays
+    never = LOSSLESS.replace(cooling=Cooling(threshold=None))
+    assert not needs_cooling(st, RectMove(0, 0, 1, 3, 0, 3), never)
+
+
+def test_cooling_time_is_charged(kernels):
+    """A threshold below the loading temperature cools before every move."""
+    g = ap.Grid.random(8, 10, p=0.7, seed=3)
+    t = ap.Target.block(g.shape, rows=3, cols=4, anchor="center")
+    for threshold in (1e-6, None):
+        cfg = LOSSLESS.replace(cooling=Cooling(threshold=threshold))
+        r = Environment(cfg, SurvivalScheduler(cfg, probe_atoms=24), kernels=kernels).run(
+            g, t, ap.get_planner("li2025_ppm"), seed=0)
+        assert r.coolings == (r.n_moves if threshold else 0)
+        assert r.time == pytest.approx(r.motion_time + r.image_time
+                                       + r.coolings * cfg.cooling.duration)
+
+
+def test_the_controller_predicts_the_mean_temperature():
+    """`expected` follows the simulated mean energy through repeated moves."""
+    cfg, rng = LOSSLESS, np.random.default_rng(0)
+    kc = KernelCache(cfg, n_atoms=192)
+    st = ArrayState.load(ap.Grid(np.pad(np.ones((30, 1), bool), ((0, 0), (0, 9)))), 15e-6, rng)
+    for step in (4, -4, 4, -4):
+        c = int(np.nonzero(st.occ.any(0))[0][0])
+        execute_move(st, ScheduledMove(RectMove(0, c, 30, 1, 0, step), "L", 180e-6), kc, cfg, rng)
+    assert np.nanmean(st.expected) > 18e-6
+    assert np.nanmean(st.temp) == pytest.approx(np.nanmean(st.expected), rel=0.35)
+
+
+def test_scheduler_interpolates_between_temperatures():
+    s = SurvivalScheduler(LOSSLESS, probe_atoms=48, refine_atoms=48, n_grid=8)
+    ref = s._ref()
+    assert s._weights(ref) == pytest.approx({ref: 1.0})
+    w = s._weights(np.array([1.1 * ref, 3.5 * ref, 50 * ref]))
+    assert sum(w.values()) == pytest.approx(3.0)
+    assert w[1.25 * ref] == pytest.approx(0.4) and w[6.0 * ref] == pytest.approx(1.0)
+    cost = [s.choose("L", 0, 5, t * ref)[1] for t in (1.0, 1.5, 3.0)]
+    assert cost[0] <= cost[1] <= cost[2]

@@ -198,7 +198,9 @@ class Losses:
     vacuum_lifetime     : background-gas lifetime (s).
     image_time          : duration of one image (s).
     image_survival      : survival of one image.
-    image_heating       : temperature added by one image (K).
+    image_heating       : an image leaves every atom this much above
+                          `initial_temperature` (K). Fluorescence imaging with
+                          polarization-gradient light cools the atoms while it lasts.
     collision_distance  : a moving tweezer passing closer than this (m) to an
                           occupied static site captures or kicks out its atom.
     empty_landing       : what an empty moving tweezer does to an atom it lands on:
@@ -219,17 +221,58 @@ class Losses:
 
 
 @dataclass(frozen=True)
+class Cooling:
+    """A cooling cycle between moves: the AODs pause and laser light cools all atoms.
+
+    An atom's excess energy decays as exp(-t / time_constant) toward `temperature`.
+    The environment runs a cycle before a move when the controller expects one of the
+    atoms it would lift to be at `threshold` or hotter. The controller predicts
+    temperatures from the moves made so far; it never sees the simulated energies.
+
+    threshold     : predicted temperature that triggers a cycle (K); None: never cool.
+                    The default, 80 uK, is a mean energy of half a static trap's depth.
+    duration      : length of one cycle (s). The cost of cooling is this time. Both
+                    defaults come from a sweep (benchmarks/tune_cooling.py,
+                    docs/physics.md).
+    time_constant : 1/e time of the cooling (s). 1.1 ms was measured for polarization
+                    gradient cooling of single 87Rb atoms in a tweezer (Chin, Steiner
+                    and Kurtsiefer, Phys. Rev. A 96, 033406 (2017)).
+    temperature   : where the cooling settles (K). Measured: 10 uK in that work, 12 uK
+                    with EIT cooling (Chiu et al., Nature 646, 1075 (2025)). The
+                    default is the loading temperature assumed here, a little warmer.
+
+    Cooling light itself is taken to lose no atoms: with continuous polarization
+    gradient cooling, Manetsch et al. (Nature 647, 60 (2025)) still measure an 18 minute
+    lifetime. Vacuum loss goes on during a cycle.
+    """
+
+    threshold: float | None = 80e-6
+    duration: float = 2e-3
+    time_constant: float = 1.1e-3
+    temperature: float = 15e-6
+
+    @property
+    def remaining(self) -> float:
+        """Fraction of the excess energy left after one cycle."""
+        import math
+
+        return math.exp(-self.duration / self.time_constant)
+
+
+@dataclass(frozen=True)
 class Numerics:
     """Integration and sampling settings for the transport simulation.
 
     steps_per_period : time steps per radial trap period.
-    kernel_atoms     : Monte Carlo trajectories per temperature bin of a kernel.
-    kernel_temps     : initial temperatures (K) at which kernels are tabulated.
+    kernel_atoms     : Monte Carlo trajectories per energy bin of a kernel.
+    kernel_temps     : initial energies, as E / (3 k_B) in K, at which kernels are
+                       tabulated. The hottest should be just below what a static trap
+                       holds (160 uK by default); hotter atoms have already left it.
     """
 
     steps_per_period: int = 40
     kernel_atoms: int = 96
-    kernel_temps: tuple[float, ...] = (5e-6, 15e-6, 30e-6, 60e-6, 100e-6, 160e-6, 250e-6)
+    kernel_temps: tuple[float, ...] = (5e-6, 15e-6, 30e-6, 50e-6, 75e-6, 100e-6, 125e-6, 150e-6)
 
 
 @dataclass(frozen=True)
@@ -241,6 +284,7 @@ class PhysicsConfig:
     aod: AOD = field(default_factory=AOD)
     lattice: Lattice = field(default_factory=Lattice)
     losses: Losses = field(default_factory=Losses)
+    cooling: Cooling = field(default_factory=Cooling)
     numerics: Numerics = field(default_factory=Numerics)
 
     def replace(self, **changes) -> PhysicsConfig:
@@ -259,7 +303,8 @@ class PhysicsConfig:
         """A short stable hash of the configuration (for caches)."""
         import hashlib
 
-        return hashlib.sha1(repr(self).encode()).hexdigest()[:12]
+        same = replace(self, cooling=None)          # cooling does not change a move
+        return hashlib.sha1(repr(same).encode()).hexdigest()[:12]
 
 
 DEFAULT_CONFIG = PhysicsConfig()

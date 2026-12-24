@@ -57,8 +57,8 @@ class PhysicsBenchmark:
     rounds           : feedback rounds per shot.
     scheduler_kwargs : passed to `SurvivalScheduler` (for example loss_cost=20e-3).
     n_workers        : processes (None: run inline).
-    first_shot       : number of the first shot. A shot's result depends only on its
-                       number, so runs over different shots (on different machines)
+    first_shot       : number of the first shot. A shot's random numbers depend only on
+                       its number, so runs over different shots (on different machines)
                        can be concatenated, and a run can be extended later.
     """
 

@@ -6,38 +6,48 @@ quick estimate. The refill benchmark (`aodplan.ops`) is at the end.
 
 ## Full-size arrays, crossed pair and four AODs
 
-Full simulation, 3 shots each. These are the reference results; the fast-model tables
+Full simulation, 10 shots each. These are the reference results; the fast-model tables
 further down are quick estimates and rank some planners differently. Details in
 [architectures.md](architectures.md).
 
+Score is total time in ms (motion, images, cooling) plus 10 ms per empty target site. The
+planner's own computing time is not included. A cooling cycle takes 2 ms
+([physics.md](physics.md#cooling-between-moves)).
+
 **50 × 200 array, bottom 20 rows as the target (4,000 sites)**
 
-| | Score: crossed → four | Motion (ms) | Empty target sites | Atoms lost | Atom moves (crossed) |
-|---|---:|---:|---:|---:|---:|
-| `net_fly(c_kill=10)` | 758 → 490 | 491 → 264 | 23 → 19 | 245 → 202 | 1,961 |
-| `li2025_ppm` | 1,091 → 642 | 821 → 408 | 23 → 19 | 284 → 196 | 1,994 |
-| `flow_fly` | 1,359 → 689 | 632 → 299 | 69 → 35 | 486 → 302 | 7,245 |
-| `assignment` | 1,257 → 709 | 970 → 463 | 25 → 21 | 344 → 214 | 2,392 |
-| `cimring2023_redrec` | 1,535 → 807 | 945 → 460 | 55 → 31 | 384 → 233 | 5,529 |
-| `sturm2026` | 1,567 → 840 | 950 → 473 | 58 → 33 | 396 → 253 | 5,687 |
+| | Score: crossed → four | Motion (ms) | Cooling cycles | Empty target sites | Atoms lost | Atom moves (crossed) |
+|---|---:|---:|---:|---:|---:|---:|
+| `net_fly(c_kill=10)` | 647 → 474 | 396 → 223 | 0 → 0 | 21 → 21 | 218 → 189 | 1,954 |
+| `flow_fly` | 686 → 494 | 410 → 230 | 6 → 1 | 22 → 22 | 256 → 224 | 6,005 |
+| `li2025_ppm` | 906 → 596 | 640 → 353 | 2 → 0 | 22 → 20 | 246 → 188 | 1,966 |
+| `sturm2026` | 949 → 575 | 684 → 327 | 1 → 0 | 22 → 21 | 258 → 183 | 5,077 |
+| `cimring2023_redrec` | 954 → 576 | 692 → 325 | 0 → 0 | 22 → 21 | 259 → 183 | 5,090 |
+| `assignment` | 1,067 → 650 | 707 → 404 | 44 → 0 | 23 → 21 | 281 → 194 | 2,318 |
 
 **100 × 100 array, central 60 × 60 as the target (3,600 sites)**
 
-| | Score: crossed → four | Motion (ms) | Empty target sites | Atoms lost | Atom moves (crossed) |
-|---|---:|---:|---:|---:|---:|
-| `net_fly(c_kill=10)` | 671 → 435 | 438 → 218 | 19 → 18 | 317 → 272 | 1,724 |
-| `li2025_ppm` | 849 → 530 | 612 → 304 | 20 → 19 | 258 → 191 | 1,576 |
-| `assignment` | 1,102 → 583 | 768 → 357 | 29 → 19 | 346 → 212 | 2,005 |
-| `sturm2026` | 1,008 → 637 | 771 → 403 | 20 → 19 | 317 → 238 | 3,863 |
-| `cimring2023_redrec` | 2,959 → 1,184 | 979 → 444 | 194 → 70 | 618 → 326 | 8,404 |
-| `flow_fly` | 3,328 → 1,892 | 684 → 286 | 260 → 157 | 984 → 608 | 20,855 |
+| | Score: crossed → four | Motion (ms) | Cooling cycles | Empty target sites | Atoms lost | Atom moves (crossed) |
+|---|---:|---:|---:|---:|---:|---:|
+| `net_fly(c_kill=10)` | 603 → 406 | 357 → 187 | 1 → 0 | 20 → 18 | 307 → 262 | 1,702 |
+| `flow_fly` | 649 → 432 | 332 → 186 | 28 → 0 | 22 → 21 | 279 → 237 | 11,881 |
+| `li2025_ppm` | 737 → 494 | 507 → 270 | 0 → 0 | 19 → 18 | 234 → 181 | 1,560 |
+| `sturm2026` | 797 → 489 | 566 → 273 | 1 → 0 | 19 → 18 | 250 → 183 | 3,822 |
+| `cimring2023_redrec` | 906 → 538 | 569 → 284 | 24 → 0 | 25 → 21 | 261 → 195 | 6,550 |
+| `assignment` | 940 → 525 | 594 → 324 | 50 → 0 | 20 → 16 | 282 → 192 | 1,941 |
+
+`net_fly(c_kill=10)` has the best score on both arrays. `flow_fly` is behind it by
+39 ± 10 ms and 46 ± 20 ms per shot with the crossed pair (6% and 8%), and by 20 ± 10 and
+26 ± 15 ms with four AODs. The other planners are at least 80 ms behind on every array and
+architecture.
 
 ## Small arrays, full simulation
 
 Each planner played the same random loadings per task, as full episodes: 200 shots
 on the aligned tasks, 100 on the rotated one. Default physics
 ([physics.md](physics.md)): each move gets the duration with the lowest expected
-cost on its measured survival curve, up to three feedback rounds, 10 ms images.
+cost on its measured survival curve, up to three feedback rounds, 10 ms images, and a 2 ms
+cooling cycle when an atom to be moved is expected at 80 µK or more.
 Cost is rearrangement time plus 10 ms per empty target site at the end
 (`GradeWeights()`). Images draw from their own random stream, so on a given shot
 every planner's k-th image loses the same sites. "vs `net_fly`" is the mean paired
@@ -55,35 +65,35 @@ python scripts/evaluate.py --planners $P --task zone --size 12 24 --rows 5 --loa
     --shots 100 --workers 2 --angle 45
 ```
 
-Raw tables: `benchmarks/results/physics_*_raw.csv`. A shot's result depends only
-on its number, so runs can be split across machines (`PhysicsBenchmark(first_shot=...)`)
-and concatenated.
+Raw tables: `benchmarks/results/physics_*_raw.csv`. A shot's random
+numbers depend only on its number, so runs can be split across machines
+(`PhysicsBenchmark(first_shot=...)`) and concatenated.
 
 **Centred square:** 14 x 14 array at 60% loading, centred 8 x 8 target (64 sites).
 
-| Planner | Cost (ms) | vs `net_fly` | Success | Rounds | Moves | Motion (ms) | Atoms lost | Final temp (µK) |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `flow_fly` | **28.8** | −1.3 ± 0.3 | 97% | 1.51 | 15.4 | 3.4 | 1.8 | 41 |
-| `net_fly(c_kill=10)` | 28.9 | −1.2 ± 0.3 | 97% | 1.52 | 15.3 | 3.4 | 1.8 | 41 |
-| `net_fly` | 30.1 | | 96% | 1.62 | 15.5 | 3.5 | 2.1 | 42 |
-| `li2025_ppm` | 30.6 | +0.5 ± 0.4 | 96% | 1.53 | 23.8 | 4.9 | 1.7 | 44 |
-| `cnn_flow` | 30.6 | +0.5 ± 0.4 | 95% | 1.56 | 20.4 | 4.5 | 1.9 | 42 |
-| `cnn_policy` | 30.8 | +0.7 ± 0.4 | 94% | 1.57 | 20.1 | 4.5 | 1.9 | 42 |
-| `rect_fly_hybrid` | 33.4 | +3.3 ± 0.5 | 96% | 1.61 | 15.3 | 6.8 | 2.0 | 43 |
-| `assignment` | 33.6 | +3.5 ± 0.6 | 94% | 1.68 | 30.2 | 6.2 | 2.1 | 46 |
+| Planner | Cost (ms) | vs `net_fly` | Success | Rounds | Moves | Motion (ms) | Cooling (ms) | Atoms lost | Final temp (µK) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `flow_fly` | **28.3** | −1.3 ± 0.4 | 96% | 1.48 | 15.3 | 2.8 | 0.2 | 1.8 | 20 |
+| `net_fly(c_kill=10)` | 28.8 | −0.8 ± 0.3 | 96% | 1.52 | 15.3 | 2.9 | 0.1 | 1.9 | 20 |
+| `li2025_ppm` | 29.3 | −0.3 ± 0.7 | 96% | 1.47 | 23.8 | 4.1 | 0.0 | 1.8 | 20 |
+| `net_fly` | 29.6 |  | 95% | 1.60 | 15.5 | 2.9 | 0.1 | 2.2 | 20 |
+| `cnn_policy` | 29.9 | +0.3 ± 0.6 | 97% | 1.52 | 20.1 | 3.9 | 0.3 | 1.9 | 20 |
+| `cnn_flow` | 30.2 | +0.6 ± 0.7 | 98% | 1.57 | 20.4 | 3.9 | 0.3 | 2.0 | 20 |
+| `assignment` | 31.1 | +1.5 ± 0.7 | 96% | 1.46 | 29.7 | 5.3 | 0.7 | 1.8 | 20 |
+| `rect_fly_hybrid` | 31.5 | +1.9 ± 0.6 | 96% | 1.50 | 15.2 | 5.8 | 0.1 | 1.9 | 20 |
 
 **Storage zone:** 12 x 24 array at 55% loading, bottom 5 rows as the target (120 sites).
 
-| Planner | Cost (ms) | vs `net_fly` | Success | Rounds | Moves | Motion (ms) | Atoms lost | Final temp (µK) |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `net_fly(c_kill=10)` | **39.8** | −3.4 ± 0.6 | 84% | 1.84 | 30.5 | 9.1 | 3.0 | 46 |
-| `flow_fly` | 40.5 | −2.7 ± 0.8 | 84% | 1.88 | 30.5 | 9.2 | 3.0 | 46 |
-| `net_fly` | 43.3 | | 80% | 2.10 | 30.9 | 9.3 | 4.3 | 48 |
-| `cnn_policy` | 43.6 | +0.3 ± 0.9 | 83% | 1.88 | 44.7 | 12.4 | 3.0 | 48 |
-| `cnn_flow` | 44.0 | +0.7 ± 0.9 | 83% | 1.90 | 44.9 | 12.5 | 3.0 | 49 |
-| `li2025_ppm` | 47.1 | +3.8 ± 0.9 | 83% | 1.95 | 56.1 | 15.1 | 3.2 | 50 |
-| `assignment` | 49.7 | +6.5 ± 0.9 | 82% | 2.08 | 62.3 | 16.2 | 3.5 | 50 |
-| `rect_fly_hybrid` | 52.5 | +9.3 ± 0.8 | 80% | 2.02 | 29.8 | 19.4 | 3.3 | 43 |
+| Planner | Cost (ms) | vs `net_fly` | Success | Rounds | Moves | Motion (ms) | Cooling (ms) | Atoms lost | Final temp (µK) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `flow_fly` | **40.2** | −3.0 ± 0.8 | 85% | 2.00 | 30.7 | 8.2 | 0.4 | 3.1 | 20 |
+| `net_fly(c_kill=10)` | 40.8 | −2.4 ± 0.6 | 82% | 2.04 | 30.7 | 8.1 | 0.2 | 3.3 | 20 |
+| `cnn_policy` | 42.7 | −0.5 ± 0.8 | 86% | 1.95 | 45.1 | 11.0 | 0.3 | 3.0 | 20 |
+| `net_fly` | 43.2 |  | 82% | 2.23 | 31.1 | 8.2 | 0.2 | 4.4 | 20 |
+| `cnn_flow` | 44.1 | +0.9 ± 1.0 | 84% | 2.08 | 45.2 | 11.1 | 0.2 | 3.3 | 20 |
+| `li2025_ppm` | 46.1 | +2.9 ± 0.8 | 84% | 1.98 | 56.0 | 13.7 | 0.6 | 3.1 | 20 |
+| `rect_fly_hybrid` | 47.2 | +4.0 ± 0.8 | 86% | 1.98 | 29.8 | 15.8 | 0.0 | 3.1 | 20 |
+| `assignment` | 48.5 | +5.3 ± 0.8 | 84% | 2.08 | 62.2 | 15.0 | 0.5 | 3.3 | 20 |
 
 **Storage zone, array turned 45 degrees** (`Lattice(angle=45)`): the same loadings,
 100 shots. Lattice rows run along the AOD diagonal that ramps both AODs the same
@@ -91,51 +101,51 @@ way, and every planned move is carried out one atom at a time (rectangles are no
 tone grids in a rotated array, [physics.md](physics.md#array-orientation)). Moves
 counts these single-atom moves.
 
-| Planner | Cost (ms) | vs `net_fly` | Success | Rounds | Moves | Motion (ms) | Atoms lost | Final temp (µK) |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `cnn_policy` | **43.8** | −4.8 ± 0.9 | 82% | 1.95 | 56.8 | 11.7 | 3.2 | 45 |
-| `cnn_flow` | 44.1 | −4.6 ± 1.0 | 82% | 1.96 | 56.6 | 11.9 | 3.1 | 45 |
-| `net_fly(c_kill=10)` | 45.1 | −3.6 ± 0.8 | 81% | 1.94 | 56.4 | 12.8 | 3.1 | 45 |
-| `flow_fly` | 45.7 | −3.0 ± 0.9 | 81% | 1.94 | 58.3 | 13.5 | 3.3 | 45 |
-| `li2025_ppm` | 45.8 | −2.8 ± 1.2 | 81% | 2.04 | 61.7 | 12.3 | 3.4 | 44 |
-| `assignment` | 48.4 | −0.2 ± 1.2 | 78% | 2.13 | 67.5 | 13.6 | 3.6 | 44 |
-| `net_fly` | 48.7 | | 77% | 2.20 | 57.8 | 13.3 | 4.5 | 46 |
-| `rect_fly_hybrid` | 69.0 | +20.3 ± 1.1 | 75% | 2.29 | 57.1 | 31.8 | 4.2 | 48 |
+| Planner | Cost (ms) | vs `net_fly` | Success | Rounds | Moves | Motion (ms) | Cooling (ms) | Atoms lost | Final temp (µK) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `cnn_policy` | **41.1** | −6.0 ± 1.2 | 86% | 1.90 | 56.7 | 10.2 | 0.0 | 3.0 | 20 |
+| `li2025_ppm` | 42.4 | −4.7 ± 1.3 | 85% | 1.93 | 61.0 | 9.9 | 1.5 | 3.0 | 20 |
+| `cnn_flow` | 42.8 | −4.3 ± 1.1 | 82% | 1.99 | 56.6 | 10.3 | 0.0 | 3.2 | 20 |
+| `net_fly(c_kill=10)` | 43.3 | −3.9 ± 1.1 | 83% | 2.02 | 56.5 | 11.1 | 0.0 | 3.2 | 20 |
+| `flow_fly` | 44.4 | −2.7 ± 1.1 | 84% | 2.08 | 58.3 | 11.5 | 0.1 | 3.3 | 20 |
+| `assignment` | 45.9 | −1.3 ± 1.0 | 82% | 2.05 | 67.2 | 10.7 | 2.1 | 3.3 | 20 |
+| `net_fly` | 47.1 |  | 79% | 2.28 | 57.9 | 11.4 | 0.0 | 4.6 | 20 |
+| `rect_fly_hybrid` | 59.7 | +12.6 ± 1.4 | 81% | 2.13 | 56.8 | 25.8 | 0.0 | 3.7 | 20 |
 
 **Reading these numbers.**
 
 * **Images dominate on small arrays.** Each costs 10 ms, while a whole round of
-  motion takes 3 to 20 ms. An image loses each atom with probability 0.53%, so on
+  motion takes 2 to 14 ms. An image loses each atom with probability 0.53%, so on
   the 120-site zone even a perfect plan needs a second round on about half the
-  shots: no planner can average fewer than about 1.7 rounds there.
+  shots; the best planners here average 1.9 to 2.0 rounds.
+* **Cooling hardly matters here.** Few atoms move often enough to get hot, and the cycles
+  take about 2 ms per shot at most.
 * **`flow_fly` beats `net_fly` on all three tasks**, by 1.3 to 3.0 ms per shot.
   `net_fly` plans with `c_kill = 3` and loses about one atom per shot to planned
-  collisions on the zones (0.3 on the square); `flow_fly`, planning with
-  `c_kill = 10`, loses none, and needs fewer rounds (1.88 against 2.10 on the zone).
+  collisions on the zones; `flow_fly`, planning with `c_kill = 10`, loses none, and needs
+  fewer rounds (2.00 against 2.23 on the zone).
 * **That part needs no new planner:** `net_fly(c_kill=10)` does as well as
-  `flow_fly` under the physics (`net_fly(c_kill=10)` minus `flow_fly`, per shot:
-  +0.1 ± 0.2 ms on the square, −0.7 ± 0.7 on the zone, −0.6 ± 0.3 on the rotated
-  zone). `flow_fly`'s conveyor moves pay under the fast model on large arrays, not
-  on these small ones, where motion is a quarter of the clock or less.
-* **Earlier tables with 10 shots were noise.** In 2.1, `li2025_ppm` was 7 ms
-  ahead of `net_fly` on the square; with 200 shots it is 0.5 ± 0.4 behind. A 1 ms
-  difference needs a few hundred shots: the paired standard error is about 5 ms
+  `flow_fly` under the physics (`flow_fly` minus `net_fly(c_kill=10)`, per shot:
+  −0.4 ± 0.4 ms on the square, −0.5 ± 0.6 on the zone, +1.1 ± 1.0 on the rotated
+  zone).
+* **Small differences need many shots.** The paired standard error is about 6 ms
   divided by the square root of the number of shots on the square, 11 ms on the
-  zone.
+  zone, so a 1 ms difference needs a few hundred shots.
 * **The CNN students** are within noise of each other and of `net_fly` on the
   aligned tasks. On the rotated array, where every move is made one atom at a
-  time, they are the cheapest: they never collide, and their moves take the least
-  motion time (11.7 ms per shot, against 12.8 for `net_fly(c_kill=10)`).
+  time, `cnn_policy` has the lowest mean cost: it never plans a collision, and it needs the
+  fewest rounds. Its lead over `net_fly(c_kill=10)` there is 2.2 ± 1.1 ms.
 * **Turning the array helps planners that move few atoms at a time** and hurts
-  those that rely on wide parallel moves: `rect_fly_hybrid` spends 12 ms more
-  motion per shot, `li2025_ppm` and `assignment` 2.5 to 3 ms less. A planner
+  those that rely on wide parallel moves: `rect_fly_hybrid` spends 10 ms more
+  motion per shot, `li2025_ppm` and `assignment` about 4 ms less. A planner
   written for a rotated array (moving lines along the lattice diagonals, the only
   clean tone grids there) has not been tried.
 
 ## Fast formula (quick estimates)
 
 No atoms are simulated here: a formula prices each move (docs/rules.md). Useful for quick
-comparisons, but it has no temperature, and it ranks `flow_fly` too high on large arrays.
+comparisons, but it has no temperature and no images, and on large arrays it ranks
+`flow_fly` first where the full simulation does not.
 
 `net_fly`'s rows were rerun with v2, which breaks its ties deterministically; the
 other planners are unchanged from v1. `flow_fly` and `cnn_flow` were added in 2.2.
@@ -212,7 +222,8 @@ storage zone (2,050 ± 230 per shot) and 21% less on the centred square
 Its moves that slide holes toward the reservoir pay most on the square, whose
 holes can be up to 30 sites from the nearest spare atom. It plans in 23 to 28 s
 per shot in Python, against 17 to 22 s for `net_fly`. On arrays this large its
-carry price (`carry_price`) is zero; see the physics results for small arrays.
+carry price (`carry_price`) is zero. The full simulation does not confirm this lead: there
+`net_fly(c_kill=10)` is ahead (top of this page).
 
 **`net_fly` is next**, about 35-45% cheaper and a third faster than the best
 published planner we implemented (`li2025_ppm`). Both are greedy planners, so
@@ -354,7 +365,8 @@ not from a decoder (docs/operation.md).
 
 ## Published algorithms on their papers' scenarios (2.5)
 
-Each of the 19 algorithms added in 2.5, and the published ones before them, runs
+Each of the 19 algorithms added in 2.5 (two of them in their authors' own code), and the
+published ones before them, runs
 on the scenario its paper designed it for (`aodplan.scenarios`), under both
 referees; results, the check against the papers' own numbers, and how a paper's
 "move" maps onto this package's hardware are in

@@ -25,7 +25,7 @@ on their own scenarios, and notebook 22 is about the RF drive itself.
 | 10 | [Chirps are lenses](10_acoustic_lensing.ipynb) | the chirp-induced cylindrical lens; astigmatism and defocus of a crossed pair; horizontal versus diagonal; which diagonal is clean |
 | 11 | [Carrying atoms: survival and heating](11_transport_survival.ipynb) | the Monte Carlo; the diagonal-versus-L check; when ramping both AODs wins and when it does not; the physical speed limit; kernels |
 | 12 | [Paths through the lattice](12_paths_through_the_lattice.ipynb) | fly-through lanes; straight paths and static-trap depth; shaking by passing traps; kicks to static atoms |
-| 13 | [The physics referee](13_the_physics_referee.ipynb) | episodes, loss channels, timing, feedback rounds, grading, benchmarking under the physics |
+| 13 | [The physics referee](13_the_physics_referee.ipynb) | episodes, loss channels, timing, cooling between moves, feedback rounds, grading, benchmarking under the physics |
 | 14 | [A CNN policy trained on net_fly](14_cnn_policy.ipynb) | imitating moves; training data from any planner; the policy against net_fly under both referees; FPGA speed |
 | 15 | [A diagonal array](15_a_diagonal_array.ipynb) | turning the array 45 degrees; row moves that ramp both AODs; speed limits along each lattice axis; why rectangles stop being tone grids; whole rearrangements |
 | 16 | [Your own planner, from idea to a trained CNN](16_adding_a_planner.ipynb) | a planner in a file; specs; `check_planner`; paired comparisons under both referees and how many shots they need; training a CNN on any planner; how `flow_fly` was built |

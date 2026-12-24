@@ -67,12 +67,12 @@ target = ap.Target.block(grid.shape, rows=5, cols=10, anchor="center")
 planner = ap.get_planner("net_fly(c_kill=10)")
 
 print(Environment().run(grid, target, planner, seed=1))
-# EpisodeResult(success, 1 rounds, 12 moves, 22.6 ms, 2 lost, 32 uK)
+# EpisodeResult(success, 1 rounds, 12 moves, 22.1 ms, 2 lost, 21 uK)
 ```
 
-The target was filled in one round of 12 moves. Of the 22.6 ms, 20 ms are two camera images
-and 2.6 ms are motion. Two atoms were lost, and the atoms in the target ended at 32 µK
-(they start at 15 µK).
+The target was filled in one round of 12 moves. Of the 22.1 ms, 20 ms are two camera images
+and 2.1 ms are motion. Two atoms were lost. The atoms in the target end at 21 µK, because the
+light used for the last image also cools them.
 
 `net_fly` is one of the algorithms described [below](#implemented-rearrangement-algorithms),
 and `c_kill=10` sets how strongly it avoids losing atoms.
@@ -131,10 +131,10 @@ configuration to the environment:
 from aodplan.physics import FOUR_AOD_CONFIG
 
 print(Environment(FOUR_AOD_CONFIG).run(grid, target, planner, seed=1))
-# EpisodeResult(success, 1 rounds, 12 moves, 21.4 ms, 2 lost, 31 uK)
+# EpisodeResult(success, 1 rounds, 12 moves, 21.4 ms, 2 lost, 21 uK)
 ```
 
-The images still take 20 ms, but the motion drops from 2.6 to 1.4 ms. For longer moves the
+The images still take 20 ms, but the motion drops from 2.1 to 1.4 ms. For longer moves the
 difference is larger:
 
 | Shortest move that keeps 99% of the atoms | Crossed pair | Four AODs |
@@ -159,11 +159,14 @@ two, and shallower tweezers lose part of the gain. Details are in
 4. Carry out the moves. Carried atoms are followed classically (Monte Carlo) through the
    moving tweezer and the static traps they pass. Handoffs between traps, collisions, kicks to
    nearby atoms and background gas can also cost atoms.
-5. Image again. If the target still has gaps, go back to step 2, for up to three rounds.
+5. Cool when needed. Each move heats the atoms it carries. When an atom that is about to move
+   is expected to be at 80 µK or more, the AODs pause for a 2 ms cooling cycle.
+6. Image again. If the target still has gaps, go back to step 2, for up to three rounds.
 
 The **score** is the total time in milliseconds plus 10 ms for every target site left empty.
 Lower is better. An empty site costs about as much as the extra image needed to find and
-fix it.
+fix it. The planner's own computing time is not counted. The cooling time and threshold are
+based on published measurements ([docs/physics.md](docs/physics.md#cooling-between-moves)).
 
 The first shot on a 10,000-site array takes a few minutes, because the simulation has to
 compute how well atoms survive each kind of move. The results are saved in
@@ -177,7 +180,7 @@ algorithms differently, so all results below use the full simulation.
 
 ## Implemented rearrangement algorithms
 
-The package has 33 planners. Most are our reimplementations of published algorithms, so that
+The package has 33 planners. Most are published algorithms that we reimplemented or ported, so that
 they can be compared on the same hardware model. Most names give the first author and year of
 the paper.
 
@@ -205,24 +208,27 @@ detail open we had to choose, and the planner's docstring says what we chose.
 
 We ran six planners on two 10,000-site tasks, each with a crossed AOD pair and with four AODs:
 filling the bottom 20 rows of a 50 × 200 array, and the central 60 × 60 block of a
-100 × 100 array. The table shows the score for crossed pair → four AODs, averaged over 3 shots:
+100 × 100 array. The table shows the score for crossed pair → four AODs, averaged over 10 shots:
 
 | | 50 × 200 array | 100 × 100 array |
 |---|---:|---:|
-| `net_fly(c_kill=10)` | 758 → 490 | 671 → 435 |
-| `li2025_ppm` | 1,091 → 642 | 849 → 530 |
-| `assignment` | 1,257 → 709 | 1,102 → 583 |
-| `sturm2026` | 1,567 → 840 | 1,008 → 637 |
-| `cimring2023_redrec` | 1,535 → 807 | 2,959 → 1,184 |
-| `flow_fly` | 1,359 → 689 | 3,328 → 1,892 |
+| `net_fly(c_kill=10)` | 647 → 474 | 603 → 406 |
+| `flow_fly` | 686 → 494 | 649 → 432 |
+| `li2025_ppm` | 906 → 596 | 737 → 494 |
+| `sturm2026` | 949 → 575 | 797 → 489 |
+| `cimring2023_redrec` | 954 → 576 | 906 → 538 |
+| `assignment` | 1,067 → 650 | 940 → 525 |
 
-* **Moving each atom few times matters most.** `net_fly` scores best on both arrays. On the
-  100 × 100 array (crossed pair) it picks up an atom about 1,700 times, against about 21,000
-  for `flow_fly`. Every move heats the atoms it carries, and `flow_fly` loses many of them.
-* **Four AODs roughly halve the motion time** for all six planners. This needs tweezers of
-  full depth: with 40% less, the advantage disappeared on the small arrays where we tested it.
-* **No planner fills every site at this size.** The best ones end with about 20 empty sites
-  out of about 4,000, which is roughly what the last image alone loses.
+* **Two rectangle planners lead.** `net_fly(c_kill=10)` scores best on both arrays, with
+  `flow_fly` 4% to 8% behind.
+* **Four AODs roughly halve the motion time** (43% to 53% less) for all six planners. This
+  needs tweezers of full depth: with 40% less, `flow_fly` kept less than half of that gain on
+  the small arrays where we tested it.
+* **Moving fewer atoms fewer times pays.** On the 100 × 100 array `flow_fly` picks up an atom
+  about 12,000 times per shot, against 1,700 for `net_fly`. Its atoms get hot, and it needs 28
+  cooling cycles, 57 ms, where `net_fly` needs one.
+* **No planner fills every site at this size.** They end with 16 to 25 empty sites out of
+  about 4,000, which is roughly what the last image alone loses.
 
 Smaller arrays with more shots, and each published algorithm on the array its paper used, are
 in [docs/results.md](docs/results.md) and [docs/literature.md](docs/literature.md).
@@ -307,11 +313,12 @@ today's. See [docs/operation.md](docs/operation.md).
 
 * Atoms are classical, tweezers are Gaussian, images make no mistakes, and each handoff loses a
   fixed fraction of the atoms.
+* A cooling cycle removes 84% of the excess energy in 2 ms and loses no atoms.
 * Moves are rigid rectangles. If your AODs can move tones independently, algorithms that move
   scattered rows will do better than they do here.
 * The hardware numbers come from one paper and typical values. Set your own in
   `PhysicsConfig`.
-* The full-size results average only 3 shots.
+* The full-size results average 10 shots.
 * The neural networks were trained on small arrays and do worse on large ones.
 
 ## Tutorials

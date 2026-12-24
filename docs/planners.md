@@ -34,8 +34,8 @@ each paper's hardware, so cite them as "-style".
 
 ## Published algorithms (2.5)
 
-Nineteen more published rearrangement algorithms, each reimplemented from its
-paper and benchmarked on the scenario that paper designed it for
+Nineteen more published rearrangement algorithms, 17 reimplemented from their papers and
+two run in their authors' own code, each benchmarked on the scenario its paper designed it for
 (`aodplan.scenarios`, results in [literature.md](literature.md));
 `aodplan.planners.PUBLISHED` names them. Single-tweezer
 planners emit 1x1 moves; multi-tweezer planners emit one `ParallelMove` per AOD
@@ -107,6 +107,7 @@ also gives a function a short name.
 ## Provenance
 
 `net_fly`, `rect_fly_*` and the line planners were ported from the original
-`compact` package with their algorithms unchanged. `tests/test_planners.py` checks
-that each emits exactly the moves the original code emitted, and
-`tests/test_golden.py` reproduces the blog-post benchmark's shot-0 numbers.
+`compact` package. `tests/test_planners.py` checks that each emits the moves the original
+code emitted, and `tests/test_golden.py` reproduces that code's shot-0 numbers. The one
+exception is `net_fly`, which now breaks ties the same way on every machine (906 moves
+instead of 927 on the storage zone).

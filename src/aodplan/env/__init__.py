@@ -7,11 +7,13 @@ from .episode import (
                       EpisodeResult,
                       GradeWeights,
                       MoveLog,
+                      cooling_cycle,
                       execute_move,
+                      needs_cooling,
                       realizable_moves,
 )
 from .scheduler import ScheduledMove, Scheduler, SurvivalScheduler, TimeLawScheduler
 
 __all__ = ["ArrayState", "Environment", "EpisodeResult", "GradeWeights", "MoveLog",
-           "execute_move", "realizable_moves", "ScheduledMove", "Scheduler", "SurvivalScheduler",
-           "TimeLawScheduler", "PhysicsBenchmark"]
+           "cooling_cycle", "execute_move", "needs_cooling", "realizable_moves", "ScheduledMove",
+           "Scheduler", "SurvivalScheduler", "TimeLawScheduler", "PhysicsBenchmark"]

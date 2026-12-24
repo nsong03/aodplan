@@ -22,8 +22,8 @@ from . import beam
 from .params import DEFAULT_CONFIG, KB, PhysicsConfig
 from .trajectory import Path
 
-__all__ = ["TransportResult", "sample_thermal", "nearby_static_sites", "simulate_transport",
-           "simulate_depth_change"]
+__all__ = ["TransportResult", "sample_thermal", "sample_energy", "nearby_static_sites",
+           "simulate_transport", "simulate_depth_change"]
 
 
 @dataclass
@@ -91,6 +91,42 @@ def sample_thermal(temperatures, config: PhysicsConfig = DEFAULT_CONFIG, rng=Non
         raise RuntimeError("temperature too high to sample bound atoms")
     energy = 0.5 * m * (vel**2).sum(1) + beam.potential(pos, tw=tw) + tw.depth
     return pos, vel, energy
+
+
+def sample_energy(temperatures, config: PhysicsConfig = DEFAULT_CONFIG, rng=None):
+    """Positions and velocities of atoms with a definite energy, one atom per entry of
+    `temperatures`: each gets exactly E = 3 k_B T above the trap bottom, split at random
+    between the three axes and between potential and kinetic energy.
+
+    Use it for an atom whose energy is already known (after an earlier move, say). A
+    thermal draw (`sample_thermal`) would give it a new random energy, as if it had
+    thermalised, which a single trapped atom does not do.
+    Returns (pos (N, 3), vel (N, 3), energy above trap bottom (N,))."""
+    rng = np.random.default_rng(rng)
+    E = 3 * KB * np.atleast_1d(np.asarray(temperatures, float))
+    m, tw = config.mass, config.tweezer
+    if np.any(E >= 0.98 * tw.depth):
+        raise ValueError("energy above the trap depth")
+    n = rng.normal(size=(len(E), 6))
+    n /= np.linalg.norm(n, axis=1)[:, None]
+    wr, wz = tw.radial_frequency(m), tw.axial_frequency(m)
+    a = np.sqrt(2 * E / m)[:, None]
+    p, v = a * n[:, :3] / np.array([wr, wr, wz]), a * n[:, 3:]
+
+    def energy(s):
+        s = s[:, None]
+        return (0.5 * m * ((s * v) ** 2).sum(1) + beam.potential(s * p, tw=tw) + tw.depth)
+
+    # the real trap is softer than the harmonic one: stretch until the energy is E
+    lo, hi = np.full(len(E), 0.5), np.ones(len(E))
+    while np.any(short := energy(hi) < E):
+        hi = np.where(short, 1.5 * hi, hi)
+    for _ in range(50):
+        mid = 0.5 * (lo + hi)
+        above = energy(mid) > E
+        lo, hi = np.where(above, lo, mid), np.where(above, mid, hi)
+    s = 0.5 * (lo + hi)
+    return s[:, None] * p, s[:, None] * v, energy(s)
 
 
 def nearby_static_sites(path: Path, radius_sites: float = 1.6, exclude_ends: bool = True):
@@ -210,7 +246,7 @@ _integrate_numba = _make_numba()
 
 def simulate_transport(path: Path, temperatures, config: PhysicsConfig = DEFAULT_CONFIG,
                        rng=None, static_traps: bool = True, record: bool = False,
-                       lens=None) -> TransportResult:
+                       lens=None, ensemble: str = "thermal") -> TransportResult:
     """Carry thermal atoms along `path` and report survival and heating.
 
     temperatures : initial temperature of each simulated atom (K); an int n means n
@@ -220,11 +256,17 @@ def simulate_transport(path: Path, temperatures, config: PhysicsConfig = DEFAULT
     lens         : optional function (zx, zy) -> (zx, zy) applied to the chirp
                    focal shifts, for experiments; for example
                    `lambda zx, zy: ((zx + zy) / 2,) * 2` keeps only the defocus.
+    ensemble     : "thermal": each atom is drawn from a thermal distribution at its
+                   temperature (freshly loaded atoms). "energy": each atom has exactly
+                   the energy 3 k_B T (atoms whose energy is known from earlier moves).
     """
+    if ensemble not in ("thermal", "energy"):
+        raise ValueError(f"ensemble must be 'thermal' or 'energy', got {ensemble!r}")
     rng = np.random.default_rng(rng)
     if np.isscalar(temperatures) and float(temperatures).is_integer() and temperatures >= 1:
         temperatures = np.full(int(temperatures), config.losses.initial_temperature)
-    pos, vel, e_in = sample_thermal(temperatures, config, rng)
+    sample = sample_thermal if ensemble == "thermal" else sample_energy
+    pos, vel, e_in = sample(temperatures, config, rng)
     m, tw, aod = config.mass, config.tweezer, config.aod
     pitch = config.lattice.pitch
     angle = config.lattice.angle
